@@ -4,7 +4,7 @@
 
 A native Windows companion for Codex resources and local chats: see memory use, control configured MCP integrations, and keep conversations organized by recent activity and project.
 
-**0.2.2 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
+**0.2.3 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
 
 [Download the published resource-monitor preview (v0.1.2)](https://github.com/Kiragroh/codex-resource-desk/releases/tag/v0.1.2) · [Report an issue](https://github.com/Kiragroh/codex-resource-desk/issues) · [MIT license](LICENSE)
 
@@ -22,7 +22,7 @@ Start with `--tray` to keep the window hidden initially, or `--no-tray` for exit
 
 ## Local chats (experimental preview)
 
-Choose **CHATS** in the left rail. Search local chat titles or project names, read recent messages, and use **Send message** or **Ctrl+Enter** in a ready chat. **Open in Codex** jumps to the same conversation in the official app. Your existing chat settings stay in effect. Drafts survive switching chats during this Resource Desk session; they are not saved on disk.
+Choose **CHATS** in the left rail. Search local chat titles or project names, read recent messages, and use **Send message** or **Ctrl+Enter** in a ready chat. **Open in Codex** jumps to the same conversation in the official app. Your messages appear on the right in blue bubbles; Codex replies appear on the left, with purple-tinted progress updates. Text remains selectable and wraps within the conversation. Your existing chat settings stay in effect. Drafts survive switching chats during this Resource Desk session; they are not saved on disk.
 
 Keep the official Codex app running. A dormant chat must be opened there once before Resource Desk can send to it. Approvals and structured questions stay in the official app. The tray icon has two counters: **bottom left, blue = working**; **bottom right, purple = newly finished and not yet viewed**. Opening a finished chat clears its unread finish badge. The tray menu can alternatively count all finishes since Resource Desk started. Badges show `9+` above nine; the tooltip shows exact counts. A finish means an observed transition from busy to ready, not a guarantee of task success. Counts cover the chats being monitored, not all historical chats. The menu lists active and unseen finished chats. The resource Pause button does not pause chat activity.
 

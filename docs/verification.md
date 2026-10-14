@@ -1,3 +1,7 @@
+# 0.2.3 conversation layout verification
+
+Presentation-only update: right-aligned blue user bubbles, left-aligned neutral replies and purple progress updates. Demo and real local chat rendering inspected, including wrapped text and bounded width. Release build had zero warnings/errors; the existing 65 fixture groups, 15 demo UI checks and live history/send-guard checks passed. No prompts sent and no new test suite added for this visual change.
+
 # 0.2.2 queue and steering verification
 
 - Release build: zero warnings/errors. 65 fixture groups passed: previous 54 plus eight outbox and three steering transport groups.

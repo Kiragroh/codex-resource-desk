@@ -73,7 +73,7 @@ public partial class ChatDesk : UserControl, IDisposable
             }
             ConnectionLabel.Text = "DEMO · Simulated chats · Sending disabled"; ApplyFilter(); ChatList.SelectedIndex = 0;
             ActivityLabel.Text = "1 working · 1 new finish · 1 needs attention";
-            Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex · update", "The local chat view is taking shape. Your projects stay visible, and the tray shows which conversations are working.") };
+            Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex", "Yes. Your chats stay connected to Codex, with projects and live activity in one place."), new ChatMessage("You", "Keep the conversation easy to scan."), new ChatMessage("Codex · update", "I’m arranging your messages on the right and replies on the left.") };
             _outbox.Add(_selected!.Id, "demo-owner", "After this is finished, update the README with the new controls.");
             _selected.QueueNote = "1 message queued"; _selected.Changed(); UpdateSend();
             return;
