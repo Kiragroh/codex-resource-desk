@@ -4,7 +4,7 @@
 
 A native Windows companion for Codex resources and local chats: see memory use, control configured MCP integrations, and keep conversations organized by recent activity and project.
 
-**0.2.0 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
+**0.2.1 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
 
 [Download the published resource-monitor preview (v0.1.2)](https://github.com/Kiragroh/codex-resource-desk/releases/tag/v0.1.2) · [Report an issue](https://github.com/Kiragroh/codex-resource-desk/issues) · [MIT license](LICENSE)
 
@@ -25,6 +25,10 @@ Start with `--tray` to keep the window hidden initially, or `--no-tray` for exit
 Choose **CHATS** in the left rail. Search local chat titles or project names, read recent messages, and use **Send message** or **Ctrl+Enter** in a ready chat. **Open in Codex** jumps to the same conversation in the official app. Your existing chat settings stay in effect. Drafts survive switching chats during this Resource Desk session; they are not saved on disk.
 
 Keep the official Codex app running. A dormant chat must be opened there once before Resource Desk can send to it. Approvals, structured questions and active-turn steering stay in the official app. The tray icon has two counters: **bottom left, blue = working**; **bottom right, purple = newly finished and not yet viewed**. Opening a finished chat clears its unread finish badge. The tray menu can alternatively count all finishes since Resource Desk started. Badges show `9+` above nine; the tooltip shows exact counts. A finish means an observed transition from busy to ready, not a guarantee of task success. Counts cover the chats being monitored, not all historical chats. The menu lists active and unseen finished chats. The resource Pause button does not pause chat activity.
+
+**Activity at a glance:** working chats have a blue spinning ring; unseen finishes have a purple card, checkmark and **NEW** label. Ready chats are quiet, while requests for input have an attention icon. Recent-activity ordering stays unchanged. Windows' animation preference is respected, and hidden indicators stop animating.
+
+The selected chat shows its model, thinking effort and reported **Turbo / Fast** setting, with an elapsed timer while working. Hover over the chips for the source and limitations: turn settings take precedence over chat settings; missing or stale values stay unknown. This is the requested mode, not measured tokens per second or a guarantee of actual service tier. A live activity panel displays the current work type and the latest published thinking summary or progress update. Raw internal reasoning and command/tool output are not displayed. An unseen finish is cleared only when its fresh conversation is actually visible in the active window.
 
 The list contains up to 500 non-archived local Codex chats; normal ChatGPT and remote chats are excluded. Status monitoring covers 50 recent chats plus the selected chat and already-observed active chats. The catalog refreshes every 30 seconds and status is displayed every two seconds. Only the selected conversation retains its full received state; other chats retain small status records.
 

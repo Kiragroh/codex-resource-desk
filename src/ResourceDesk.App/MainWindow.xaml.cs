@@ -63,7 +63,7 @@ public partial class MainWindow : Window
             if (!args.Contains("--no-chat")) await ChatsPanel.StartAsync(_demo);
             if (args.Contains("--chats")) ShowChats();
             if (args.Contains("--chat-check")) { ShowChats(); await ChatsPanel.CheckLiveViewAsync(); }
-            if (args.Contains("--ui-check") && _demo) ValidateDemoView();
+            if (args.Contains("--ui-check") && _demo) { ValidateDemoView(); if (args.Contains("--chats")) await ChatsPanel.CheckDemoStatesAsync(); }
             if (_screenshot != null)
             {
                 await Task.Delay(500); UpdateLayout();

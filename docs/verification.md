@@ -1,3 +1,11 @@
+# 0.2.1 activity view verification
+
+- Release build: zero warnings/errors. 54 fixture groups passed, including active-turn metadata precedence, inherited settings, unknown/stale metadata, published-summary-only display, generic tool activity and idle/trimmed history boundaries.
+- 7 existing resource UI checks and 7 new native chat checks passed: distinct states, NEW cue, model/speed chips, OS motion preference, hidden animation clock release/resume and read-only demo.
+- Live native view: 281 catalog rows; selected live conversation, model/effort/tier, current command activity and elapsed time rendered. Message rendering, empty-send guard, search clearing and draft restoration passed. No prompts sent.
+- Demo and private live WPF screenshots inspected. Public screenshot uses simulated conversations only. No MCP or startup settings modified.
+- Sending remains fake-transport tested; a real message is still a user acceptance test. Tier display is requested/reported settings, not a throughput measurement. Desktop compatibility remains experimental.
+
 # Chat preview verification — 14 October 2026
 
 ## 0.2.0 local chat test build

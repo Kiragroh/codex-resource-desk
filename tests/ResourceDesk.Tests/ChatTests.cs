@@ -31,7 +31,30 @@ public static class ChatTests
         activity.Observe("a", "Working"); activity.Observe("a", "Offline"); activity.Observe("a", "Ready"); Check(activity.TotalFinished == 1);
         activity.Observe("a", "Working"); activity.Observe("a", "Ready"); activity.Retain(new HashSet<string>());
         Check(activity.Unseen.Count == 0 && activity.TotalFinished == 2);
-        return 12;
+        return 12 + DetailsTests();
+    }
+    static int DetailsTests()
+    {
+        var data = Json("""{"threadRuntimeStatus":{"type":"active"},"latestModel":"fallback-model","latestReasoningEffort":"low","latestThreadSettings":{"model":"chat-model","effort":"medium","serviceTier":"default"},"turns":[{"status":"completed","params":{"model":"old-model","serviceTier":"priority"}},{"status":"inProgress","turnStartedAtMs":1000,"params":{"model":"turn-model","effort":"high","serviceTier":"default","serviceTierForTurn":"fast"},"items":[{"type":"reasoning","summary":["A published summary",{"text":"Another summary"}],"content":["PRIVATE RAW REASONING"]}]}]}""");
+        var state = new ChatState();
+        void Apply() => Check(state.Apply(new JsonObject { ["type"] = "snapshot", ["revision"] = 1L, ["conversationState"] = data.DeepClone() }, true));
+        Apply(); var d = state.Details();
+        Check(d.Model == "turn-model" && d.Effort == "high" && d.Speed == "Turbo · on (Fast)" && d.StartedAtMs == 1000);
+        Check(d.Summary == "A published summary\nAnother summary" && d.Activity == "Thinking" && !d.ToString().Contains("PRIVATE"));
+        var turn = data["turns"]![1]!; var p = turn["params"]!.AsObject();
+        p["collaborationMode"] = Json("""{"settings":{"model":"collaboration-model","reasoning_effort":"xhigh"}}"""); turn["requestedReasoningEffort"] = "max";
+        Apply(); Check(state.Details().Model == "collaboration-model" && state.Details().Effort == "max");
+        p.Clear(); turn.AsObject().Remove("requestedReasoningEffort"); Apply();
+        Check(state.Details().Model == "chat-model" && state.Details().Speed == "Turbo · off" && state.Details().SettingsSource.StartsWith("Chat settings"));
+        data["latestThreadSettings"]!.AsObject().Clear(); Apply();
+        Check(state.Details().Model == "fallback-model" && state.Details().Speed == "Turbo · unknown");
+        turn["items"]!.AsArray().Add(Json("""{"type":"commandExecution","status":"inProgress","command":"PRIVATE COMMAND","aggregatedOutput":"PRIVATE OUTPUT"}"""));
+        Apply(); Check(state.Details().Activity == "Running a command" && !state.Details().ToString().Contains("PRIVATE"));
+        data["threadRuntimeStatus"]!["type"] = "idle"; Apply();
+        Check(state.Details().StartedAtMs == null && state.Details().Summary == "" && state.Details().Model == "fallback-model");
+        state.Stale(); Check(state.Details().Model == "Not reported" && state.Details().Speed == "Turbo · unknown");
+        Apply(); state.Trim(); Check(state.Details().Model == "Not reported" && state.Data["latestThreadSettings"] == null);
+        return 9;
     }
     public static async Task Probe()
     {

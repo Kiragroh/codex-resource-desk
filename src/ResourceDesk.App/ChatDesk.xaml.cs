@@ -19,6 +19,10 @@ public sealed class ChatRow(ChatEntry entry) : INotifyPropertyChanged
     public string Project => Entry.Project;
     public string When => DateTimeOffset.FromUnixTimeMilliseconds(Entry.UpdatedAt).LocalDateTime.ToString("MMM d · HH:mm");
     public string Status { get; set; } = "Not connected";
+    public bool Unseen { get; set; }
+    public string Kind => Status switch { "Working" => "working", "Needs attention" => "attention", "Error" => "error", "Ready" when Unseen => "new", "Ready" => "idle", _ => "unavailable" };
+    public string StateLabel => Kind switch { "new" => "Finished · NEW", "idle" => "Ready", "unavailable" => Status == "Not loaded" ? "Not loaded" : "Status unavailable", _ => Status };
+    public string StateColor => Kind switch { "working" => "#80CCEE", "new" or "attention" or "error" => "#C5AFE0", _ => "#879BAF" };
     public event PropertyChangedEventHandler? PropertyChanged;
     public void Changed() => PropertyChanged?.Invoke(this, new(null));
 }
@@ -58,11 +62,15 @@ public partial class ChatDesk : UserControl, IDisposable
         _demo = demo;
         if (demo)
         {
-            foreach (var entry in new[] {
-                new ChatEntry("11111111-1111-1111-1111-111111111111", "Build the resource companion", "Resource Desk", "", DateTimeOffset.Now.ToUnixTimeMilliseconds(), ""),
-                new ChatEntry("22222222-2222-2222-2222-222222222222", "Review the release notes", "Website", "", DateTimeOffset.Now.AddHours(-1).ToUnixTimeMilliseconds(), "") }) _rows[entry.Id] = new(entry);
-            _rows.Values.First().Status = "Working"; _rows.Values.Last().Status = "Ready";
+            var examples = new[] { ("Build the resource companion", "Resource Desk", "Working"), ("Review the release notes", "Website", "Ready"), ("Approve the design export", "Design studio", "Needs attention"), ("Plan next week’s improvements", "Resource Desk", "Ready"), ("Explore a new idea", "Personal", "Not loaded") };
+            for (int i = 0; i < examples.Length; i++)
+            {
+                var (title, project, status) = examples[i];
+                string id = $"00000000-0000-0000-0000-{i + 1:000000000000}";
+                _rows[id] = new(new(id, title, project, "", DateTimeOffset.Now.AddMinutes(-i * 12).ToUnixTimeMilliseconds(), "")) { Status = status, Unseen = i == 1 };
+            }
             ConnectionLabel.Text = "DEMO · Simulated chats · Sending disabled"; ApplyFilter(); ChatList.SelectedIndex = 0;
+            ActivityLabel.Text = "1 working · 1 new finish · 1 needs attention";
             Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex · update", "The local chat view is taking shape. Your projects stay visible, and the tray shows which conversations are working.") };
             return;
         }
@@ -167,13 +175,19 @@ public partial class ChatDesk : UserControl, IDisposable
             _activity.Observe(row.Id, status);
             if (row.Status != status) { row.Status = status; row.Changed(); }
         }
-        if (_selected != null && IsVisible && Window.GetWindow(this)?.IsActive == true) _activity.Seen(_selected.Id);
+        if (_selected != null && IsVisible && Window.GetWindow(this)?.IsActive == true && _states.GetValueOrDefault(_selected.Id) is { Fresh: true, FullHistory: true }) _activity.Seen(_selected.Id);
+        foreach (var row in _rows.Values)
+        {
+            bool unseen = _activity.Unseen.Contains(row.Id);
+            if (row.Unseen != unseen) { row.Unseen = unseen; row.Changed(); }
+        }
         ActivityLabel.Text = ActivitySummary;
         Footer.Text = $"Desktop preview · Watching 50 recent + selected/active chats · {_rows.Count}{(_rows.Count == 500 ? "+" : "")} listed · Approvals stay in Codex";
         if (_selected != null)
         {
             ChatTitle.Text = _selected.Title;
-            ChatSubtitle.Text = $"{_selected.Project}   ·   {_selected.Status}";
+            ChatSubtitle.Text = $"{_selected.Project}   ·   {_selected.StateLabel}";
+            ShowDetails(_states.GetValueOrDefault(_selected.Id)?.Details());
             if (_states.TryGetValue(_selected.Id, out var state) && state.FullHistory && state.Revision != _renderedRevision)
             {
                 bool bottom = HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 70;
@@ -183,6 +197,25 @@ public partial class ChatDesk : UserControl, IDisposable
             }
         }
         UpdateSend(); ActivityChanged?.Invoke();
+    }
+    void ShowDetails(ChatDetails? details)
+    {
+        Metadata.Visibility = _selected == null ? Visibility.Collapsed : Visibility.Visible;
+        ModelLabel.Text = "Model · " + (details?.Model ?? "Not reported");
+        EffortLabel.Text = "Thinking · " + (details?.Effort ?? "Not reported");
+        SpeedLabel.Text = details?.Speed ?? "Turbo · unknown";
+        Metadata.ToolTip = details?.SettingsSource ?? "Waiting for Codex metadata";
+        bool working = _selected?.Status is "Working" or "Needs attention";
+        LivePanel.Visibility = working ? Visibility.Visible : Visibility.Collapsed;
+        LiveIcon.Kind = _selected?.Kind ?? "idle";
+        LiveTitle.Text = details?.Activity ?? "Waiting for Codex";
+        LiveSummary.Text = string.IsNullOrWhiteSpace(details?.Summary) ? "No shared thinking summary yet. Updates appear here when Codex publishes them." : details.Summary;
+        ElapsedLabel.Text = "";
+        if (working && details?.StartedAtMs is long started && started > 0 && started <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
+        {
+            var elapsed = TimeSpan.FromMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - started);
+            ElapsedLabel.Text = elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}h {elapsed.Minutes:00}m elapsed" : $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds:00}s elapsed";
+        }
     }
     void ApplyFilter()
     {
@@ -207,19 +240,21 @@ public partial class ChatDesk : UserControl, IDisposable
     void ClearSelection()
     {
         SaveDraft(); if (_selected != null) _states.GetValueOrDefault(_selected.Id)?.Trim();
-        _selected = null; Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; OpenButton.IsEnabled = false; UpdateSend();
+        _selected = null; Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; OpenButton.IsEnabled = false; ShowDetails(null); UpdateSend();
     }
     void SaveDraft() { if (_selected != null) _drafts[_selected.Id] = Composer.Text; }
     async void Selected_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_changing) return;
-        SaveDraft(); if (_selected != null) _states.GetValueOrDefault(_selected.Id)?.Trim();
+        SaveDraft(); if (_selected != null && !_demo) _states.GetValueOrDefault(_selected.Id)?.Trim();
         _selected = ChatList.SelectedItem as ChatRow;
         _renderedRevision = -2; Messages.ItemsSource = null;
         Composer.Text = _selected == null ? "" : _drafts.GetValueOrDefault(_selected.Id, "");
         OpenButton.IsEnabled = _selected != null && !_demo;
         if (_selected == null) { ClearSelection(); return; }
         ChatTitle.Text = _selected.Title; ChatSubtitle.Text = _selected.Project;
+        ShowDetails(null);
+        if (_demo) ShowDetails(new("gpt-6-astra", "high", "Turbo · on (Fast)", "DEMO · Example metadata", "Thinking", "Checking the chat states and making sure new finishes stand out. The status indicators will keep their labels when animations are disabled.", DateTimeOffset.Now.AddSeconds(-83).ToUnixTimeMilliseconds()));
         HistoryNote.Text = _demo ? "DEMO · Simulated conversation" : "Loading recent messages. If this chat is not loaded, open it in Codex once, then refresh.";
         UpdateSend();
         if (!_demo) { await WatchAsync(_selected.Id, true); Paint(); }
@@ -258,7 +293,7 @@ public partial class ChatDesk : UserControl, IDisposable
     {
         var row = _rows.GetValueOrDefault(id); if (row == null) return;
         Search.Clear(); ChatList.SelectedItem = row;
-        if (IsVisible) _activity.Seen(id);
+        // Acknowledge only once the selected chat has a fresh, visible history (in Paint).
     }
     internal async Task CheckLiveViewAsync()
     {
@@ -278,6 +313,21 @@ public partial class ChatDesk : UserControl, IDisposable
         Composer.Clear(); _drafts.Clear();
         await Task.Delay(1000); Paint();
         Console.WriteLine($"PASS: native chat view: {_rows.Count} rows, {_following.Count} subscriptions, message rendering, empty-send guard, search, draft restore. No prompts sent.");
+    }
+    internal async Task CheckDemoStatesAsync()
+    {
+        void Check(bool value, string label) { if (!value) throw new InvalidOperationException("Chat UI: " + label); }
+        await Task.Delay(150); UpdateLayout();
+        Check(_visible.Select(r => r.Kind).SequenceEqual(new[] { "working", "new", "attention", "idle", "unavailable" }), "distinct row states");
+        Check(_visible[1].StateLabel.Contains("NEW") && _visible[1].StateColor != _visible[0].StateColor, "unseen finish cue");
+        Check(LivePanel.IsVisible && ModelLabel.Text.Contains("gpt-6-astra") && SpeedLabel.Text.Contains("on (Fast)"), "live metadata");
+        Check(LiveIcon.IsAnimating == SystemParameters.ClientAreaAnimation, "motion preference");
+        LivePanel.Visibility = Visibility.Collapsed;
+        Check(!LiveIcon.IsAnimating, "hidden clock released");
+        LivePanel.Visibility = Visibility.Visible;
+        Check(LiveIcon.IsAnimating == SystemParameters.ClientAreaAnimation, "visible clock resumed");
+        Check(!SendButton.IsEnabled && !OpenButton.IsEnabled, "demo read-only");
+        Console.WriteLine("PASS: 7 native chat state checks (state cues, metadata, reduced motion, hidden animation, read-only demo).");
     }
     void Open_Click(object sender, RoutedEventArgs e)
     {
