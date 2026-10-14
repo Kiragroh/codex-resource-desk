@@ -10,8 +10,11 @@ internal sealed class TrayHost : IDisposable
     private readonly Forms.NotifyIcon _notify;
     private readonly Forms.ContextMenuStrip _menu = new();
     private readonly Forms.ToolStripMenuItem _status = new("Reading resource data…") { Enabled = false };
-    private readonly Forms.ToolStripMenuItem _pause = new("Pause monitoring");
+    private readonly Forms.ToolStripMenuItem _pause = new("Pause resource monitoring");
     private readonly System.Drawing.Icon _icon;
+    private readonly Forms.ToolStripMenuItem _chats = new("Chats · connecting");
+    private System.Drawing.Icon? _badgeIcon;
+    private (int Running, int Finished) _badgeCounts = (-1, -1);
     private bool _exiting, _explained, _disposed;
     public bool IsVisible => !_disposed && _notify.Visible;
 
@@ -22,8 +25,15 @@ internal sealed class TrayHost : IDisposable
         using var loaded = new System.Drawing.Icon(resource);
         _icon = (System.Drawing.Icon)loaded.Clone();
         _menu.Items.Add(_status);
+        _menu.Items.Add(_chats);
+        var finishedMode = new Forms.ToolStripMenuItem("Count all finishes since start") { CheckOnClick = true };
+        finishedMode.CheckedChanged += (_, _) => { _window.Chats.CountAllFinished = finishedMode.Checked; UpdateStatus(); };
+        _menu.Items.Add(finishedMode);
+        _chats.DropDownOpening += (_, _) => PopulateChats();
+        _window.Chats.ActivityChanged += UpdateStatus;
         _menu.Items.Add(new Forms.ToolStripSeparator());
         _menu.Items.Add("Open Resource Desk", null, (_, _) => Dispatch(Open));
+        _menu.Items.Add("Open chats", null, (_, _) => Dispatch(() => { Open(); _window.ShowChats(); }));
         _menu.Items.Add("Refresh now", null, (_, _) => Dispatch(async () => await _window.RefreshMonitoringAsync()));
         _pause.Click += (_, _) => Dispatch(async () => await _window.ToggleMonitoringAsync());
         _menu.Items.Add(_pause);
@@ -58,10 +68,38 @@ internal sealed class TrayHost : IDisposable
     private void UpdateStatus()
     {
         if (_disposed) return;
-        var text = _window.MonitoringSummary;
+        var text = _window.Chats.ActivitySummary + " | " + _window.MonitoringSummary;
+        _chats.Text = "Chats · " + _window.Chats.ActivitySummary;
+        var counts = (_window.Chats.RunningCount, _window.Chats.FinishedCount);
+        if (_badgeCounts != counts)
+        {
+            var icon = TrayBadge.Create(_icon, counts.Item1, counts.Item2);
+            var previous = _badgeIcon; _notify.Icon = icon; _badgeIcon = icon; _badgeCounts = counts; previous?.Dispose();
+        }
         _notify.Text = text.Length > 127 ? text[..127] : text;
         _status.Text = text;
-        _pause.Text = _window.IsMonitoringPaused ? "Resume monitoring" : "Pause monitoring";
+        _pause.Text = _window.IsMonitoringPaused ? "Resume resource monitoring" : "Pause resource monitoring";
+    }
+    private void PopulateChats()
+    {
+        foreach (Forms.ToolStripItem item in _chats.DropDownItems.Cast<Forms.ToolStripItem>().ToArray()) item.Dispose();
+        _chats.DropDownItems.Clear();
+        foreach (var chat in _window.Chats.ActiveChats.Take(12))
+        {
+            string id = chat.Id;
+            string title = chat.Title.Length > 55 ? chat.Title[..55] + "…" : chat.Title;
+            _chats.DropDownItems.Add($"{chat.Status} · {title} [{chat.Project}]", null, (_, _) => Dispatch(() => { Open(); _window.ShowChats(id); }));
+        }
+        if (_chats.DropDownItems.Count == 0) _chats.DropDownItems.Add(new Forms.ToolStripMenuItem("No observed active chats") { Enabled = false });
+        if (_window.Chats.FinishedChats.Count > 0)
+        {
+            _chats.DropDownItems.Add(new Forms.ToolStripSeparator());
+            foreach (var chat in _window.Chats.FinishedChats.Take(12))
+            {
+                string id = chat.Id;
+                _chats.DropDownItems.Add("Finished · " + (chat.Title.Length > 55 ? chat.Title[..55] + "…" : chat.Title), null, (_, _) => Dispatch(() => { Open(); _window.ShowChats(id); UpdateStatus(); }));
+            }
+        }
     }
     public void Exit()
     {
@@ -72,6 +110,7 @@ internal sealed class TrayHost : IDisposable
             return;
         }
         _exiting = true;
+        if (_window.Chats.HasDrafts && MessageBox.Show("Exit and discard your unsent chat drafts? Closing the window instead keeps them in the tray.", "Resource Desk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { _exiting = false; return; }
         Dispose();
         Application.Current.Shutdown();
     }
@@ -81,6 +120,8 @@ internal sealed class TrayHost : IDisposable
         _disposed = true; _exiting = true;
         _window.Closing -= WindowClosing;
         _window.MonitoringChanged -= UpdateStatus;
-        _notify.Visible = false; _notify.Dispose(); _menu.Dispose(); _icon.Dispose();
+        _window.Chats.ActivityChanged -= UpdateStatus;
+        _window.Chats.Dispose();
+        _notify.Visible = false; _notify.Dispose(); _menu.Dispose(); _badgeIcon?.Dispose(); _icon.Dispose();
     }
 }

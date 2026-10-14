@@ -31,7 +31,11 @@ public partial class MainWindow : Window
     private readonly string? _screenshot;
     public event Action? MonitoringChanged;
     public bool IsMonitoringPaused => _paused;
-    public bool IsActionBusy => _busy;
+    public bool IsActionBusy => _busy || ChatsPanel.IsSending;
+    public ChatDesk Chats => ChatsPanel;
+    public void ShowChats(string? id = null) { ResourcesPanel.Visibility = Visibility.Collapsed; ChatsPanel.Visibility = Visibility.Visible; if (id != null) ChatsPanel.OpenChat(id); }
+    private void Chats_Click(object sender, RoutedEventArgs e) => ShowChats();
+    private void Resources_Click(object sender, RoutedEventArgs e) { ResourcesPanel.Visibility = Visibility.Visible; ChatsPanel.Visibility = Visibility.Collapsed; }
     public int CompletedSamples { get; private set; }
     public bool HasIntegration(string key, bool? enabled = null) => _rows.Values.Any(r => r.Key == key && (enabled == null || r.Data.Enabled == enabled));
     public string MonitoringSummary => !_fresh ? "Resource Desk · stale / waiting for data" :
@@ -56,6 +60,9 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             await RefreshAsync(); _timer.Start();
+            if (!args.Contains("--no-chat")) await ChatsPanel.StartAsync(_demo);
+            if (args.Contains("--chats")) ShowChats();
+            if (args.Contains("--chat-check")) { ShowChats(); await ChatsPanel.CheckLiveViewAsync(); }
             if (args.Contains("--ui-check") && _demo) ValidateDemoView();
             if (_screenshot != null)
             {
@@ -68,7 +75,7 @@ public partial class MainWindow : Window
                 Close();
             }
         };
-        Closed += (_, _) => { _closed = true; _timer.Stop(); };
+        Closed += (_, _) => { _closed = true; _timer.Stop(); ChatsPanel.Dispose(); };
     }
     private static string? Arg(string[] args, string key) { var i = Array.IndexOf(args, key); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
     private void ValidateDemoView()

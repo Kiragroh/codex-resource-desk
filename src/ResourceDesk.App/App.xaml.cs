@@ -17,6 +17,15 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        int badgePreview = Array.IndexOf(e.Args, "--badge-preview");
+        if (badgePreview >= 0 && badgePreview + 1 < e.Args.Length)
+        {
+            using var stream = GetResourceStream(new Uri("pack://application:,,,/Assets/ResourceDesk.ico")).Stream;
+            using var icon = new System.Drawing.Icon(stream);
+            using var bitmap = TrayBadge.Render(icon, 3, 2, 128);
+            bitmap.Save(Path.GetFullPath(e.Args[badgePreview + 1]), System.Drawing.Imaging.ImageFormat.Png);
+            Shutdown(); return;
+        }
         DispatcherUnhandledException += (_, a) =>
         {
             a.Handled = true;
@@ -41,7 +50,7 @@ public partial class App : Application
         {
             fixture = Path.Combine(Path.GetTempPath(), "ResourceDesk.TrayCheck." + Guid.NewGuid().ToString("N") + ".toml");
             File.WriteAllText(fixture, "# Disposable discovery fixture\n");
-            args = ["--config", fixture];
+            args = ["--config", fixture, "--no-chat"];
         }
         var window = new MainWindow(args);
         MainWindow = window;

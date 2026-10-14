@@ -2,11 +2,11 @@
 
 <img src="src/ResourceDesk.App/Assets/logo.png" alt="Resource Desk logo" width="100" align="right" />
 
-A small, native Windows companion for seeing where Codex memory goes and switching configured local MCP integrations on or off.
+A native Windows companion for Codex resources and local chats: see memory use, control configured MCP integrations, and keep conversations organized by recent activity and project.
 
-**0.1.2 — early preview.** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
+**0.2.0 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
 
-[Download the Windows x64 portable preview](https://github.com/Kiragroh/codex-resource-desk/releases/tag/v0.1.2) · [Report an issue](https://github.com/Kiragroh/codex-resource-desk/issues) · [MIT license](LICENSE)
+[Download the published resource-monitor preview (v0.1.2)](https://github.com/Kiragroh/codex-resource-desk/releases/tag/v0.1.2) · [Report an issue](https://github.com/Kiragroh/codex-resource-desk/issues) · [MIT license](LICENSE)
 
 ![Resource Desk showing physical memory, Codex private resident RAM, process counts and disabled Unity and Hostinger integrations](launch/02-app-screenshot.png)
 
@@ -18,7 +18,21 @@ Extract the entire Windows x64 ZIP into a folder, then open **ResourceDesk.exe**
 
 Double-click the tray icon or choose **Open Resource Desk** to restore the window. The menu also offers **Refresh now** and **Pause/Resume monitoring**; hover to see the current Codex memory/process summary and live/paused/stale state. Windows may place the icon under its hidden-icons arrow. Reopening the app activates the existing instance for your Windows user/session. If it is already running, select a different config in Settings.
 
-Start with `--tray` to keep the window hidden initially, or `--no-tray` for exit-on-close behavior. Neither option adds Windows autostart. Monitoring is entirely local and does not call an AI model.
+Start with `--tray` to keep the window hidden initially, or `--no-tray` for exit-on-close behavior. Neither option adds Windows autostart. Monitoring is entirely local and does not call an AI model. Only an explicit chat Send requests agent work through Codex.
+
+## Local chats (experimental preview)
+
+Choose **CHATS** in the left rail. Search local chat titles or project names, read recent messages, and use **Send message** or **Ctrl+Enter** in a ready chat. **Open in Codex** jumps to the same conversation in the official app. Your existing chat settings stay in effect. Drafts survive switching chats during this Resource Desk session; they are not saved on disk.
+
+Keep the official Codex app running. A dormant chat must be opened there once before Resource Desk can send to it. Approvals, structured questions and active-turn steering stay in the official app. The tray icon has two counters: **bottom left, blue = working**; **bottom right, purple = newly finished and not yet viewed**. Opening a finished chat clears its unread finish badge. The tray menu can alternatively count all finishes since Resource Desk started. Badges show `9+` above nine; the tooltip shows exact counts. A finish means an observed transition from busy to ready, not a guarantee of task success. Counts cover the chats being monitored, not all historical chats. The menu lists active and unseen finished chats. The resource Pause button does not pause chat activity.
+
+The list contains up to 500 non-archived local Codex chats; normal ChatGPT and remote chats are excluded. Status monitoring covers 50 recent chats plus the selected chat and already-observed active chats. The catalog refreshes every 30 seconds and status is displayed every two seconds. Only the selected conversation retains its full received state; other chats retain small status records.
+
+**Compatibility:** this is an experimental adapter to the running Windows desktop's internal follower protocol, not a stable public OpenAI API. It starts no additional Codex or MCP server. A missing owner, unsupported protocol or lost connection blocks sending. An uncertain send is never retried automatically; check the official app before trying again. Tested against desktop 26.1007.2314.0. Real catalog, messages and status were verified; sending was tested with a fake transport. The first real message is still a user acceptance test.
+
+![Local chat view with clearly labelled simulated conversations](docs/images/chats-demo.png)
+
+[Connection design and boundaries](docs/chat-design.md)
 
 ## Automatic discovery
 
@@ -67,7 +81,7 @@ Stopping rechecks the live configuration, ancestry, selected group, creation tim
 
 ## Privacy
 
-Monitoring stays local. Command lines and executable paths are read in memory to identify processes; they are not displayed or included in snapshot exports. Exports contain integration names and aggregate measurements, with no credentials, paths, command lines, hostnames or document titles. Review names before sharing. The app has no networking code and does not launch server commands itself.
+Monitoring stays local. Command lines and executable paths are read in memory to identify processes; they are not displayed or included in snapshot exports. Exports contain integration names and aggregate measurements, with no credentials, paths, command lines, hostnames or document titles. Review names before sharing. The app uses a local named pipe for desktop chat integration and does not start an agent server. Sending a message explicitly asks the existing Codex app to process it using that chat’s account, tools and settings. Chat titles, project names and recent messages are visible in the chat UI and tray; keep screenshots private unless reviewed. No chat content is added to resource exports.
 
 ## Build and verify
 
@@ -77,9 +91,9 @@ Requires .NET 10 SDK on Windows for building, not for running the portable packa
 dotnet run --project tests/ResourceDesk.Tests -c Release
 dotnet run --project tests/ResourceDesk.Tests -c Release -- --sample
 dotnet build src/ResourceDesk.App/ResourceDesk.App.csproj -c Release
-dotnet publish src/ResourceDesk.App/ResourceDesk.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/ResourceDesk-0.1.2-win-x64
+dotnet publish src/ResourceDesk.App/ResourceDesk.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/ResourceDesk-0.2.0-win-x64
 ```
 
-The fixture suite covers TOML round trips, comments and quoted keys, protected entries, stale versions, backup tampering, process ancestry, PID reuse, ambiguous attribution and stop authorization. `--sample` reads the live machine without modifying integrations. App options: `--demo` for clearly labelled simulated read-only data; `--config <path>` to choose a config; `--screenshot <png>` to render the app's own window and exit without mutations.
+The fixture suite covers TOML round trips, comments and quoted keys, protected entries, stale versions, backup tampering, process ancestry, PID reuse, ambiguous attribution and stop authorization. `--sample` reads the live machine without modifying integrations. App options: `--demo` for clearly labelled simulated read-only data; `--config <path>` to choose a config; `--screenshot <png>` to render the app's own window and exit; `--chats` to open the chat view. `--demo --ui-check --screenshot <png>` checks the resource view; `--chat-check --chats --screenshot <private-png>` checks the real local chat UI read-only. Screenshots of real chats may contain private content. `dotnet run --project tests/ResourceDesk.Tests -c Release -- --chat-probe` verifies a live read-only desktop connection.
 
 Feedback and reproducible bug reports are welcome. Review snapshots before posting them; never attach your raw Codex configuration or its backups.

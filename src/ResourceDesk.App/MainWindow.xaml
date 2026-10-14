@@ -1,14 +1,14 @@
-<Window x:Class="ResourceDesk.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Resource Desk — for Codex" Icon="Assets/ResourceDesk.ico" Width="1260" Height="900" MinWidth="1030" MinHeight="730" Background="{StaticResource BackgroundBrush}" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Foreground="#F0F4F8">
+<Window x:Class="ResourceDesk.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ResourceDesk.App" Title="Resource Desk — for Codex" Icon="Assets/ResourceDesk.ico" Width="1260" Height="900" MinWidth="1030" MinHeight="730" Background="{StaticResource BackgroundBrush}" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Foreground="#F0F4F8">
  <Grid Background="{StaticResource BackgroundBrush}">
   <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
   <Border Background="#111820" BorderBrush="#26303B" BorderThickness="0,0,1,0">
    <Grid Margin="12,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Image Source="Assets/logo.png" Width="52" Height="52" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Resource Desk · an independent tool for Codex" AutomationProperties.Name="Resource Desk logo"/>
-    <StackPanel Grid.Row="1" Margin="0,36,0,0"><Border Background="#16374F" CornerRadius="10" Height="45"><TextBlock Text="▥" Foreground="#008AC9" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="DESK" FontSize="9" Foreground="#008AC9" HorizontalAlignment="Center" Margin="0,9,0,0"/></StackPanel>
-    <TextBlock Grid.Row="2" Text="0.1" HorizontalAlignment="Center" Foreground="#697C90" FontSize="11"/>
+    <StackPanel Grid.Row="1" Margin="0,36,0,0"><Button Content="▥" Click="Resources_Click" FontSize="22" Padding="4,8" ToolTip="Resources"/><TextBlock Text="DESK" FontSize="9" Foreground="#008AC9" HorizontalAlignment="Center" Margin="0,8,0,22"/><Button Content="☷" Click="Chats_Click" FontSize="22" Padding="4,8" ToolTip="Local Codex chats"/><TextBlock Text="CHATS" FontSize="9" Foreground="#8064A2" HorizontalAlignment="Center" Margin="0,8,0,0"/></StackPanel>
+    <TextBlock Grid.Row="2" Text="0.2" HorizontalAlignment="Center" Foreground="#697C90" FontSize="11"/>
    </Grid>
   </Border>
-  <Grid Grid.Column="1" Margin="26,18,26,14">
+  <Grid x:Name="ResourcesPanel" Grid.Column="1" Margin="26,18,26,14">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel><TextBlock Text="RESOURCE DESK  /  FOR CODEX" Style="{StaticResource Caption}" Foreground="#008AC9"/><TextBlock Text="A clear view. More headroom." FontSize="27" FontWeight="SemiBold" Margin="0,6,0,0"/><TextBlock Text="See what your tools use. Keep what you need." Foreground="#97A7B9" FontSize="13" Margin="0,5,0,0"/></StackPanel>
@@ -45,5 +45,6 @@
    </Grid>
    <Grid Grid.Row="5" Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="{Binding Footer}" FontSize="10" Foreground="#7E91A6"/><TextBlock Text="Independent companion · not affiliated with OpenAI · no telemetry" FontSize="10" Foreground="#5C7188" Margin="0,4,0,0"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal"><Button Content="Undo last switch" Click="Undo_Click" IsEnabled="{Binding CanUndo}" Padding="12,7" Margin="0,0,8,0"/><Button Content="Export snapshot" Click="Export_Click" Padding="12,7"/></StackPanel></Grid>
   </Grid>
+  <local:ChatDesk x:Name="ChatsPanel" Grid.Column="1" Visibility="Collapsed"/>
  </Grid>
 </Window>

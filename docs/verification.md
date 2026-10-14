@@ -1,3 +1,14 @@
+# Chat preview verification — 14 October 2026
+
+## 0.2.0 local chat test build
+
+- Release build: zero warnings and errors.
+- 45 fixture groups: existing 30 resource safety groups plus chat state, project mapping, validated deep links and fake desktop transport checks. Fragmented frames, Unicode and a single send with inherited settings passed.
+- Seven existing resource UI checks and nine tray lifecycle checks passed.
+- Real read-only desktop probe: 281 local chats, 93 project labels after legacy fallback, sorted activity, verified desktop process and existing owner, recent user/assistant messages, a streamed patch with no revision gap. No model prompt sent.
+- Native WPF chat view: real list and messages, empty-send guard, search clearing the target, per-chat draft restoration. Private live screenshot inspected; only a simulated screenshot is included in the repository.
+- Real sending, cross-version compatibility and every approval/status variant remain user acceptance tests. Do not describe fake-transport acceptance as a completed real model turn.
+
 # Preview verification — 13 October 2026
 
 ## 0.1.2 tray update

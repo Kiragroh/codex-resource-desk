@@ -16,5 +16,6 @@ if (args.Contains("--sample"))
     }
     return;
 }
-var count = ConfigTests.Run() + ProcessTests.Run();
+if (args.Contains("--chat-probe")) { await ChatTests.Probe(); return; }
+var count = ConfigTests.Run() + ProcessTests.Run() + ChatTests.Run() + await ChatTransportTests.Run();
 Console.WriteLine($"PASS: {count} safety fixture groups; no live integrations modified.");

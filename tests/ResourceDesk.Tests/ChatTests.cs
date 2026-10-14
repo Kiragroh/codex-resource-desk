@@ -1,0 +1,62 @@
+using System.Text.Json.Nodes;
+using ResourceDesk.Core;
+
+namespace ResourceDesk.Tests;
+
+public static class ChatTests
+{
+    static JsonObject Json(string value) => JsonNode.Parse(value)!.AsObject();
+    static void Check(bool value) { if (!value) throw new Exception("Chat fixture failed"); }
+    public static int Run()
+    {
+        var state = new ChatState();
+        const string snapshot = """{"type":"snapshot","revision":1,"conversationState":{"threadRuntimeStatus":{"type":"idle"},"requests":[],"turnHistory":{"history":{"islands":[{"entries":[{"value":"a"}]}],"entitiesByKey":{"a":{"items":[{"type":"userMessage","content":[{"type":"text","text":"Hello"}]},{"type":"agentMessage","text":"Hi"},{"type":"reasoning","summary":["not shown"]}]}}}}}}""";
+        Check(state.Apply(Json(snapshot), true) && state.Status == "Ready" && state.Messages().Count == 2);
+        Check(state.Apply(Json("""{"type":"patches","baseRevision":1,"revision":2,"patches":[{"op":"replace","path":["threadRuntimeStatus","type"],"value":"active"}]}"""), true) && state.Status == "Working");
+        Check(state.Apply(Json("""{"type":"patches","baseRevision":2,"revision":3,"patches":[{"op":"add","path":["requests",0],"value":{"id":"approval"}}]}"""), true) && state.Status == "Needs attention");
+        Check(!state.Apply(Json("""{"type":"patches","baseRevision":2,"revision":4,"patches":[]}"""), true) && state.Status == "Unknown");
+        Check(state.Apply(Json(snapshot), false) && !state.FullHistory && state.Messages().Count == 0 && state.Data["turnHistory"] == null);
+        Check(state.Apply(Json("""{"type":"patches","baseRevision":1,"revision":2,"patches":[{"op":"replace","path":["turnHistory","huge tool output"],"value":"ignored"}]}"""), false));
+        Check(!state.Apply(Json("""{"type":"patches","baseRevision":2,"revision":3,"patches":[{"op":"copy","path":["requests"]}]}"""), false) && state.Status == "Unknown");
+        Check(DesktopChatConnection.ThreadUri("11111111-1111-1111-1111-111111111111").Scheme == "codex");
+        try { DesktopChatConnection.ThreadUri("../other?prompt=bad"); throw new Exception("URI validation missing"); } catch (ArgumentException) { }
+        var rows = new[] { new ChatEntry("a", "A", "No project", "", 2, ""), new ChatEntry("b", "B", "New project", "", 1, ""), new ChatEntry("c", "C", "No project", "", 0, "") };
+        var mapped = ChatCatalog.ApplyLegacyProjects(rows, """{"local-projects":{"p":{"name":"Legacy project"}},"thread-project-assignments":{"a":{"projectKind":"local","projectId":"p"},"b":{"projectKind":"local","projectId":"p"},"c":{"projectKind":"local","projectId":"p"}},"projectless-thread-ids":["c"]}""");
+        Check(mapped[0].Project == "Legacy project" && mapped[1].Project == "New project" && mapped[2].Project == "No project");
+        var activity = new ChatActivityTracker();
+        activity.Observe("a", "Ready"); Check(activity.TotalFinished == 0);
+        activity.Observe("a", "Working"); activity.Observe("a", "Ready"); activity.Observe("a", "Ready");
+        Check(activity.TotalFinished == 1 && activity.Unseen.Count == 1);
+        activity.Seen("a"); Check(activity.Unseen.Count == 0 && activity.TotalFinished == 1);
+        activity.Observe("a", "Working"); activity.Observe("a", "Offline"); activity.Observe("a", "Ready"); Check(activity.TotalFinished == 1);
+        activity.Observe("a", "Working"); activity.Observe("a", "Ready"); activity.Retain(new HashSet<string>());
+        Check(activity.Unseen.Count == 0 && activity.TotalFinished == 2);
+        return 12;
+    }
+    public static async Task Probe()
+    {
+        var catalog = ChatCatalog.Read();
+        Check(catalog.Count > 0 && catalog.Zip(catalog.Skip(1)).All(p => p.First.UpdatedAt >= p.Second.UpdatedAt));
+        using var connection = new DesktopChatConnection();
+        var snapshot = new TaskCompletionSource<ChatState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var observed = new ChatState(); int patches = 0, gaps = 0;
+        string id = catalog[0].Id;
+        connection.Broadcast += message =>
+        {
+            if (message["method"]?.ToString() != "thread-stream-state-changed" || message["params"]?["conversationId"]?.ToString() != id) return;
+            if (message["params"]?["change"] is JsonObject change)
+            {
+                bool applied = observed.Apply(change, true);
+                if (change["type"]?.ToString() == "snapshot" && applied) snapshot.TrySetResult(observed);
+                else if (applied) Interlocked.Increment(ref patches); else Interlocked.Increment(ref gaps);
+            }
+        };
+        await connection.ConnectAsync();
+        var owner = await connection.FindOwnerAsync(id); await connection.FollowAsync(id, owner, true);
+        var received = await snapshot.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        await Task.Delay(4000);
+        await connection.FollowAsync(id, owner, false);
+        Check(gaps == 0);
+        Console.WriteLine($"PASS: read-only desktop probe: {catalog.Count} local chats, project labels {catalog.Count(c => c.Project != "No project")}, sorted recency, existing owner, status {received.Status}, {received.Messages().Count} visible messages, {patches} streamed patches, {gaps} gaps. No prompts sent.");
+    }
+}
