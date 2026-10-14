@@ -110,7 +110,7 @@ internal sealed class TrayHost : IDisposable
             return;
         }
         _exiting = true;
-        if (_window.Chats.HasDrafts && MessageBox.Show("Exit and discard your unsent chat drafts? Closing the window instead keeps them in the tray.", "Resource Desk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { _exiting = false; return; }
+        if (_window.Chats.HasDrafts && MessageBox.Show("Exit and discard your unsent drafts and queued messages? Closing the window instead keeps them in the tray.", "Resource Desk", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) { _exiting = false; return; }
         Dispose();
         Application.Current.Shutdown();
     }

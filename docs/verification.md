@@ -1,3 +1,11 @@
+# 0.2.2 queue and steering verification
+
+- Release build: zero warnings/errors. 65 fixture groups passed: previous 54 plus eight outbox and three steering transport groups.
+- Outbox tests cover ready gating, approval waits, duplicate messages, single dispatch reservation, cancellation guards, connection/owner changes and no retry after unconfirmed delivery.
+- Fake named-pipe transport validates steering protocol/version, Unicode, exact owner targeting, message IDs, empty context/no permission overrides, acceptance checks and exactly one request per action.
+- 7 resource and 8 chat native demo checks passed, including queue/steer visibility, disabled demo actions and animation behavior. Public demo includes a simulated queued follow-up.
+- Live catalog/history and active send-mode guards checked without sending a prompt. Real queue/steer delivery remains a user acceptance test. Outbox is intentionally session-only.
+
 # 0.2.1 activity view verification
 
 - Release build: zero warnings/errors. 54 fixture groups passed, including active-turn metadata precedence, inherited settings, unknown/stale metadata, published-summary-only display, generic tool activity and idle/trimmed history boundaries.

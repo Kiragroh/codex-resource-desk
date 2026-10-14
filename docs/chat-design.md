@@ -1,4 +1,4 @@
-# Local chat companion, v0.2.1 preview
+# Local chat companion, v0.2.2 preview
 
 The Chats view lists up to 500 non-archived local Codex chats, newest activity first, with search and project labels. It uses a read-only Windows SQLite connection to the existing local catalog. New catalog project assignments take precedence; missing assignments can use the desktop's legacy local-project map, respecting explicit projectless entries. No database, rollout, account token or desktop configuration is written.
 
@@ -12,7 +12,7 @@ Only the selected chat retains its full received state; others retain small stat
 
 ## Sending
 
-Send / Ctrl+Enter is enabled only for a freshly observed ready chat. It discovers the owner again, rechecks state, supplies a unique message ID and invokes the desktop follower start-turn request once. Existing thread settings are inherited; no model, permission, sandbox or approval override is supplied. A confirmed turn ID is required before clearing the draft. Ambiguous delivery keeps the draft, blocks repeat sending in that app session and asks the user to check the official app. There are no automatic prompt retries. Approvals, active-turn steering and structured question replies remain in Codex for this first version.
+Send / Ctrl+Enter is enabled only for a freshly observed ready chat. It discovers the owner again, rechecks state, supplies a unique message ID and invokes the desktop follower start-turn request once. Existing thread settings are inherited; no model, permission, sandbox or approval override is supplied. A confirmed turn ID is required before clearing the draft. Ambiguous delivery keeps the draft, blocks repeat sending in that app session and asks the user to check the official app. There are no automatic prompt retries. Approvals and structured question replies remain in Codex.
 
 `Open in Codex` launches only a validated UUID-based `codex://threads/<id>` URI. No prompt is put into that URI and no arbitrary URL or shell command can be launched through it.
 
@@ -33,3 +33,11 @@ Only the selected full snapshot is used for metadata. An in-progress canonical t
 The live panel uses only the active turn's published reasoning.summary and assistant commentary fields. It never reads reasoning.content for display, nor displays command arguments or tool outputs. Empty summaries have an honest placeholder. Generic activity labels come from item type and execution status. Elapsed time comes from the active turn's reported start time; no token rate is estimated.
 
 Working glyphs rotate at 24 fps only while loaded and visible with Windows client-area animation enabled. Hiding, unloading or changing state releases the animation clock. Static text and shapes carry the same meaning when animation is disabled.
+
+## Queue and steering (0.2.2)
+
+Queue is a session-only, one-message-per-chat outbox, separate from the official desktop queue. An explicit Queue click authorizes one send after a continuously observed chat becomes ready. Queued chats stay in the watch set. A reservation prevents overlapping timer ticks or cancellation from dispatching twice; the owner and fresh ready status are rechecked before sending. Unknown/offline/error status, owner changes and catalog removal pause the outbox without an automatic resume. Ambiguous delivery preserves the text and blocks resending. Remove cancels and restores to an empty composer; Exit warns before discarding drafts or queued messages. This version does not persist the outbox across restarts.
+
+Steer now uses the owner's version-1 thread-follower-steer-turn request, with text input, a fresh client message ID and text-only restoreMessage/context. The desktop binds it to its current active turn. No model, service tier, permissions or workspace overrides are submitted. A nonempty turnId acknowledgment is required; uncertain delivery keeps the draft and blocks another attempt. Approval/input-request states disable steering. There is no stop or interrupt control.
+
+Transport tests exercise accepted and unconfirmed steering without invoking a model. Outbox fixtures cover single reservation, attention waits, duplicate rejection, cancellation, disconnected/changed-owner holds and no retry after uncertainty. The real desktop is only read during verification; no live queue/steer prompt has been sent by development checks.

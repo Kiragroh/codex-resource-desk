@@ -20,6 +20,7 @@ public sealed class ChatRow(ChatEntry entry) : INotifyPropertyChanged
     public string When => DateTimeOffset.FromUnixTimeMilliseconds(Entry.UpdatedAt).LocalDateTime.ToString("MMM d · HH:mm");
     public string Status { get; set; } = "Not connected";
     public bool Unseen { get; set; }
+    public string QueueNote { get; set; } = "";
     public string Kind => Status switch { "Working" => "working", "Needs attention" => "attention", "Error" => "error", "Ready" when Unseen => "new", "Ready" => "idle", _ => "unavailable" };
     public string StateLabel => Kind switch { "new" => "Finished · NEW", "idle" => "Ready", "unavailable" => Status == "Not loaded" ? "Not loaded" : "Status unavailable", _ => Status };
     public string StateColor => Kind switch { "working" => "#80CCEE", "new" or "attention" or "error" => "#C5AFE0", _ => "#879BAF" };
@@ -36,6 +37,7 @@ public partial class ChatDesk : UserControl, IDisposable
     readonly HashSet<string> _uncertain = [];
     readonly HashSet<string> _following = [];
     readonly ChatActivityTracker _activity = new();
+    readonly ChatOutbox _outbox = new();
     public bool CountAllFinished { get; set; }
     public int RunningCount => ActiveChats.Count(r => r.Status == "Working");
     public int FinishedCount => CountAllFinished ? _activity.TotalFinished : _activity.Unseen.Count;
@@ -48,14 +50,14 @@ public partial class ChatDesk : UserControl, IDisposable
     long _renderedRevision = -2;
     public event Action? ActivityChanged;
     public bool IsSending => _sending;
-    public bool HasDrafts => !string.IsNullOrWhiteSpace(Composer.Text) || _drafts.Values.Any(s => !string.IsNullOrWhiteSpace(s));
+    public bool HasDrafts => _outbox.Messages.Count > 0 || !string.IsNullOrWhiteSpace(Composer.Text) || _drafts.Values.Any(s => !string.IsNullOrWhiteSpace(s));
     public IReadOnlyList<ChatRow> ActiveChats => _rows.Values.Where(r => r.Status is "Working" or "Needs attention").OrderByDescending(r => r.Status == "Needs attention").ToArray();
     public string ActivitySummary => _connection?.Connected == true ? $"{RunningCount} working · {FinishedCount} finished · {ActiveChats.Count(r => r.Status == "Needs attention")} need attention" : _demo ? "Demo chats" : "Chats offline";
 
     public ChatDesk()
     {
         InitializeComponent(); ChatList.ItemsSource = _visible;
-        _timer.Tick += async (_, _) => { Paint(); if (DateTime.UtcNow - _lastCatalog > TimeSpan.FromSeconds(30)) await RefreshAsync(); };
+        _timer.Tick += async (_, _) => { Paint(); await DrainQueueAsync(); if (DateTime.UtcNow - _lastCatalog > TimeSpan.FromSeconds(30)) await RefreshAsync(); };
     }
     public async Task StartAsync(bool demo)
     {
@@ -72,6 +74,8 @@ public partial class ChatDesk : UserControl, IDisposable
             ConnectionLabel.Text = "DEMO · Simulated chats · Sending disabled"; ApplyFilter(); ChatList.SelectedIndex = 0;
             ActivityLabel.Text = "1 working · 1 new finish · 1 needs attention";
             Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex · update", "The local chat view is taking shape. Your projects stay visible, and the tray shows which conversations are working.") };
+            _outbox.Add(_selected!.Id, "demo-owner", "After this is finished, update the README with the new controls.");
+            _selected.QueueNote = "1 message queued"; _selected.Changed(); UpdateSend();
             return;
         }
         await RefreshAsync(); _timer.Start();
@@ -104,14 +108,20 @@ public partial class ChatDesk : UserControl, IDisposable
             if (_disposed) return;
             var ids = catalog.Select(c => c.Id).ToHashSet();
             _activity.Retain(ids);
-            foreach (var id in _rows.Keys.Where(id => !ids.Contains(id)).ToArray()) { _rows.Remove(id); _states.Remove(id); }
+            foreach (var id in _rows.Keys.Where(id => !ids.Contains(id)).ToArray())
+            {
+                // Keep a paused outbox entry visible so its text can still be recovered or removed.
+                if (_outbox.Get(id) == null) _rows.Remove(id);
+                _states.Remove(id);
+            }
             foreach (var entry in catalog)
                 if (_rows.TryGetValue(entry.Id, out var row)) { row.Entry = entry; row.Changed(); }
                 else _rows[entry.Id] = new(entry);
             ApplyFilter();
             await EnsureConnected();
             // Subscribe only to existing owners. This never resumes dormant chats or starts MCPs.
-            var watch = catalog.Take(50).Select(c => c.Id).Concat(_selected == null ? [] : new[] { _selected.Id }).Concat(ActiveChats.Select(r => r.Id)).Distinct().ToArray();
+            var watch = catalog.Take(50).Select(c => c.Id).Concat(_selected == null ? [] : new[] { _selected.Id }).Concat(ActiveChats.Select(r => r.Id)).Concat(_outbox.Messages.Where(m => ids.Contains(m.ThreadId)).Select(m => m.ThreadId)).Distinct().ToArray();
+            foreach (var message in _outbox.Messages.Where(m => !ids.Contains(m.ThreadId))) _outbox.Hold(message.ThreadId, "Paused: chat is no longer in the local catalog.");
             foreach (var id in _following.Where(id => !watch.Contains(id)).ToArray())
             {
                 if (_states.TryGetValue(id, out var state)) { await _connection!.FollowAsync(id, state.Owner, false); state.Stale(); }
@@ -164,6 +174,7 @@ public partial class ChatDesk : UserControl, IDisposable
         {
             if (!current.Apply(change, _selected?.Id == id)) _lastCatalog = DateTime.MinValue;
             _activity.Observe(id, current.Status);
+            _outbox.Observe(id, current.Status, current.Owner);
         }
     }
     void Paint()
@@ -173,7 +184,11 @@ public partial class ChatDesk : UserControl, IDisposable
         {
             string status = _connection?.Connected != true ? "Offline" : _states.GetValueOrDefault(row.Id)?.Status ?? "Not loaded";
             _activity.Observe(row.Id, status);
+            _outbox.Observe(row.Id, status, _states.GetValueOrDefault(row.Id)?.Owner);
             if (row.Status != status) { row.Status = status; row.Changed(); }
+            var queued = _outbox.Get(row.Id);
+            string note = queued == null ? "" : queued.Held ? "Queue paused" : "1 message queued";
+            if (row.QueueNote != note) { row.QueueNote = note; row.Changed(); }
         }
         if (_selected != null && IsVisible && Window.GetWindow(this)?.IsActive == true && _states.GetValueOrDefault(_selected.Id) is { Fresh: true, FullHistory: true }) _activity.Seen(_selected.Id);
         foreach (var row in _rows.Values)
@@ -261,9 +276,76 @@ public partial class ChatDesk : UserControl, IDisposable
     }
     void UpdateSend()
     {
-        bool ready = !_demo && !_sending && _selected?.Status == "Ready" && _connection?.Connected == true && !_uncertain.Contains(_selected.Id);
-        SendButton.IsEnabled = ready && !string.IsNullOrWhiteSpace(Composer.Text);
-        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _uncertain.Contains(_selected.Id) ? "Delivery could not be confirmed. Check Codex before sending again." : ready ? "Ctrl+Enter to send · Uses this chat’s existing settings" : "Open Codex to load the chat, finish work or answer a pending request.";
+        var pending = _selected == null ? null : _outbox.Get(_selected.Id);
+        bool canAct = !_demo && !_sending && _selected != null && _connection?.Connected == true && !_uncertain.Contains(_selected.Id) && _states.GetValueOrDefault(_selected.Id)?.Fresh == true;
+        bool busy = _selected?.Status is "Working" or "Needs attention";
+        bool hasText = !string.IsNullOrWhiteSpace(Composer.Text);
+        bool ready = canAct && _selected?.Status == "Ready" && pending == null;
+        SendButton.IsEnabled = ready && hasText;
+        SendButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
+        QueueButton.Visibility = SteerButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        QueueButton.IsEnabled = canAct && busy && hasText && pending == null;
+        SteerButton.IsEnabled = canAct && _selected?.Status == "Working" && hasText;
+        QueuePanel.Visibility = pending == null ? Visibility.Collapsed : Visibility.Visible;
+        QueueStatus.Text = pending?.State ?? ""; QueuedText.Text = pending?.Text ?? "";
+        RemoveQueuedButton.IsEnabled = !_demo && pending is { Dispatching: false };
+        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _uncertain.Contains(_selected.Id) ? "Delivery unconfirmed. Check Codex before sending again." : busy ? "Queue: after this work · Steer now: correct the current work" : pending != null ? "Queued message shown above · Keep Resource Desk open" : ready ? "Ctrl+Enter to send · Uses this chat’s existing settings" : "Open Codex to load the chat or answer a pending request.";
+    }
+    void Queue_Click(object sender, RoutedEventArgs e)
+    {
+        if (!QueueButton.IsEnabled || _selected == null || _states.GetValueOrDefault(_selected.Id) is not { Fresh: true } state) return;
+        _outbox.Add(_selected.Id, state.Owner, Composer.Text);
+        Composer.Clear(); _drafts.Remove(_selected.Id); Paint();
+    }
+    void RemoveQueued_Click(object sender, RoutedEventArgs e)
+    {
+        if (_demo || _selected == null || _outbox.Get(_selected.Id) is not { Dispatching: false } message) return;
+        if (_outbox.Remove(_selected.Id) && string.IsNullOrWhiteSpace(Composer.Text)) Composer.Text = message.Text;
+        Paint();
+    }
+    async Task DrainQueueAsync()
+    {
+        if (_sending || _disposed || _demo || _connection?.Connected != true) return;
+        var queued = _outbox.Messages.FirstOrDefault(m => m.Ready && !m.Held && !m.Dispatching);
+        if (queued == null || !_outbox.Reserve(queued.ThreadId)) return;
+        _sending = true; UpdateSend(); bool dispatched = false;
+        try
+        {
+            var connection = _connection;
+            var owner = await connection.FindOwnerAsync(queued.ThreadId);
+            if (_disposed || _connection != connection || _states.GetValueOrDefault(queued.ThreadId) is not { Fresh: true, Status: "Ready" } state || owner != queued.Owner || state.Owner != owner)
+                throw new IOException("Chat changed before queued send.");
+            dispatched = true; state.Stale();
+            await connection.SendAsync(queued.ThreadId, owner, queued.Text, queued.MessageId);
+            _outbox.Accepted(queued.ThreadId);
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
+        {
+            if (dispatched) _uncertain.Add(queued.ThreadId);
+            _outbox.Hold(queued.ThreadId, dispatched ? "Delivery unconfirmed. Check Codex; this message will not retry." : "Paused: chat changed. Remove and queue again when ready.");
+        }
+        finally { _sending = false; Paint(); }
+    }
+    async void Steer_Click(object sender, RoutedEventArgs e)
+    {
+        if (!SteerButton.IsEnabled || _selected == null || _connection == null) return;
+        var row = _selected; var text = Composer.Text; var connection = _connection;
+        _sending = true; UpdateSend(); bool dispatched = false;
+        try
+        {
+            var owner = await connection.FindOwnerAsync(row.Id);
+            if (_states.GetValueOrDefault(row.Id) is not { Fresh: true, Status: "Working" } state || state.Owner != owner) throw new IOException("Chat is no longer working.");
+            dispatched = true;
+            await connection.SteerAsync(row.Id, owner, text, Guid.NewGuid().ToString());
+            if (_selected?.Id == row.Id && Composer.Text == text) Composer.Clear();
+            if (_drafts.GetValueOrDefault(row.Id) == text) _drafts.Remove(row.Id);
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
+        {
+            if (dispatched) { _uncertain.Add(row.Id); _outbox.Hold(row.Id, "Paused: steering delivery is unconfirmed. Check Codex."); }
+            MessageBox.Show(dispatched ? "Steering delivery could not be confirmed. It will not be sent again automatically. Check Codex; your draft is preserved." : "This chat is no longer working. Your draft is preserved. Refresh and choose Send when ready.", "Resource Desk", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally { _sending = false; Paint(); }
     }
     async void Send_Click(object sender, RoutedEventArgs e)
     {
@@ -279,7 +361,7 @@ public partial class ChatDesk : UserControl, IDisposable
             state.Stale();
             await connection.SendAsync(row.Id, owner, text, Guid.NewGuid().ToString());
             if (_selected?.Id == row.Id && Composer.Text == text) Composer.Clear();
-            _drafts.Remove(row.Id);
+            if (_drafts.GetValueOrDefault(row.Id) == text) _drafts.Remove(row.Id);
             SendHint.Text = "Message accepted by Codex.";
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException)
@@ -306,13 +388,15 @@ public partial class ChatDesk : UserControl, IDisposable
         Paint();
         if (Messages.Items.Count == 0 || SendButton.IsEnabled) throw new InvalidOperationException("Messages or empty-composer guard failed.");
         Composer.Text = "Disposable UI fixture draft — never sent";
+        if (_states.GetValueOrDefault(row.Id)?.Status == "Working" && (!QueueButton.IsEnabled || !SteerButton.IsEnabled || SendButton.IsEnabled)) throw new InvalidOperationException("Working chat send modes are inconsistent.");
         Search.Text = "no-matching-chat-fixture";
         if (_selected != null || SendButton.IsEnabled) throw new InvalidOperationException("Empty search retained send target.");
         Search.Clear(); OpenChat(row.Id);
         if (Composer.Text != "Disposable UI fixture draft — never sent") throw new InvalidOperationException("Draft lost on chat switch.");
         Composer.Clear(); _drafts.Clear();
         await Task.Delay(1000); Paint();
-        Console.WriteLine($"PASS: native chat view: {_rows.Count} rows, {_following.Count} subscriptions, message rendering, empty-send guard, search, draft restore. No prompts sent.");
+        if (QueueButton.IsEnabled || SteerButton.IsEnabled) throw new InvalidOperationException("Empty composer enabled active send modes.");
+        Console.WriteLine($"PASS: native chat view: {_rows.Count} rows, {_following.Count} subscriptions, message rendering, empty-send guard, queue/steer guards, search, draft restore. No prompts sent.");
     }
     internal async Task CheckDemoStatesAsync()
     {
@@ -327,7 +411,8 @@ public partial class ChatDesk : UserControl, IDisposable
         LivePanel.Visibility = Visibility.Visible;
         Check(LiveIcon.IsAnimating == SystemParameters.ClientAreaAnimation, "visible clock resumed");
         Check(!SendButton.IsEnabled && !OpenButton.IsEnabled, "demo read-only");
-        Console.WriteLine("PASS: 7 native chat state checks (state cues, metadata, reduced motion, hidden animation, read-only demo).");
+        Check(QueuePanel.IsVisible && QueueButton.IsVisible && SteerButton.IsVisible && !QueueButton.IsEnabled && !SteerButton.IsEnabled && !RemoveQueuedButton.IsEnabled, "queue/steer layout and demo guards");
+        Console.WriteLine("PASS: 8 native chat state checks (state cues, metadata, reduced motion, hidden animation, queue/steer and read-only demo).");
     }
     void Open_Click(object sender, RoutedEventArgs e)
     {
@@ -338,6 +423,11 @@ public partial class ChatDesk : UserControl, IDisposable
     void Search_Changed(object sender, TextChangedEventArgs e) { if (ChatList != null) ApplyFilter(); }
     void Composer_Changed(object sender, TextChangedEventArgs e) { if (SendButton != null) UpdateSend(); }
     async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); if (_selected != null) await WatchAsync(_selected.Id, true); }
-    void Composer_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; Send_Click(sender, e); } }
+    void Composer_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { e.Handled = true; Steer_Click(sender, e); }
+        else if (Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_selected?.Status is "Working" or "Needs attention") Queue_Click(sender, e); else Send_Click(sender, e); }
+    }
     public void Dispose() { _disposed = true; _timer.Stop(); _connection?.Dispose(); _states.Clear(); _drafts.Clear(); }
 }

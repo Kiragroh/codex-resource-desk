@@ -19,6 +19,7 @@
      <ListBox.ItemTemplate><DataTemplate><Grid Margin="12"><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <local:ChatStatusIcon Kind="{Binding Kind}" VerticalAlignment="Top" Margin="0,1,6,0" ToolTip="{Binding StateLabel}"/>
       <StackPanel Grid.Column="1"><TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxHeight="42" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="{Binding Project}" Foreground="#80CCEE" FontSize="11" Margin="0,7,0,7" TextTrimming="CharacterEllipsis"/>
+       <TextBlock Text="{Binding QueueNote}" Foreground="#B49DD2" FontSize="10" Margin="0,0,0,4"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding QueueNote}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
        <DockPanel><TextBlock Text="{Binding When}" DockPanel.Dock="Right" Foreground="#879BAF" FontSize="10" Margin="6,0,0,0"/><TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColor}" FontWeight="SemiBold" FontSize="11"/></DockPanel>
       </StackPanel></Grid></DataTemplate></ListBox.ItemTemplate>
     </ListBox>
@@ -38,8 +39,17 @@
      </Border>
     </StackPanel>
     <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel><TextBlock x:Name="HistoryNote" Text="Your chat stays in Codex. Resource Desk is a lightweight companion." Foreground="#97A7B9" TextWrapping="Wrap" Margin="0,8,0,14"/><ItemsControl x:Name="Messages"><ItemsControl.ItemTemplate><DataTemplate><Border Background="#18232F" CornerRadius="9" Padding="14" Margin="0,0,0,12"><StackPanel><TextBlock Text="{Binding Role}" Foreground="#80CCEE" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,8"/><TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Padding="0" FontSize="13"/></StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></ScrollViewer>
-    <TextBox Grid.Row="2" x:Name="Composer" Height="94" MaxLength="32000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,16,0,10" ToolTip="Write a message. Ctrl+Enter sends. Drafts remain in memory for this session." AutomationProperties.Name="Message to selected Codex chat" PreviewKeyDown="Composer_KeyDown" TextChanged="Composer_Changed"/>
-    <DockPanel Grid.Row="3"><Button x:Name="SendButton" DockPanel.Dock="Right" Content="Send message" Style="{StaticResource PrimaryButton}" Click="Send_Click" IsEnabled="False" Margin="12,0,0,0"/><TextBlock x:Name="SendHint" Text="Select a chat to write a message." Foreground="#97A7B9" TextWrapping="Wrap" FontSize="11" VerticalAlignment="Center"/></DockPanel>
+    <StackPanel Grid.Row="2">
+     <Border x:Name="QueuePanel" Visibility="Collapsed" Background="#262036" CornerRadius="8" Padding="10" Margin="0,10,0,0">
+      <StackPanel><DockPanel><Button x:Name="RemoveQueuedButton" DockPanel.Dock="Right" Content="Remove" Click="RemoveQueued_Click" Padding="8,4" Margin="8,0,0,0" ToolTip="Cancel this queued message. If the composer is empty, its text returns there."/><TextBlock x:Name="QueueStatus" Foreground="#C5AFE0" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+       <TextBox x:Name="QueuedText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="52" VerticalScrollBarVisibility="Auto" BorderThickness="0" Background="Transparent" Padding="0" Margin="0,6,0,0" FontSize="11"/>
+      </StackPanel>
+     </Border>
+    <TextBox x:Name="Composer" Height="94" MaxLength="32000" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,16,0,10" ToolTip="Write a message. Ctrl+Enter sends. Ctrl+Enter queues during work; Ctrl+Shift+Enter steers. Drafts and queues stay in memory for this session." AutomationProperties.Name="Message to selected Codex chat" PreviewKeyDown="Composer_KeyDown" TextChanged="Composer_Changed"/></StackPanel>
+    <DockPanel Grid.Row="3"><WrapPanel DockPanel.Dock="Right"><Button x:Name="SendButton" Content="Send message" Style="{StaticResource PrimaryButton}" Click="Send_Click" IsEnabled="False" Margin="12,0,0,0"/>
+     <Button x:Name="QueueButton" Content="Queue" Click="Queue_Click" Visibility="Collapsed" IsEnabled="False" Margin="10,0,0,0" ToolTip="Send once after this chat becomes ready. Keep Resource Desk running. One waiting message per chat; connection changes pause it. Ctrl+Enter."/>
+     <Button x:Name="SteerButton" Content="Steer now" Click="Steer_Click" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" IsEnabled="False" Margin="8,0,0,0" ToolTip="Send this correction to the current work now. Ctrl+Shift+Enter."/>
+     </WrapPanel><TextBlock x:Name="SendHint" Text="Select a chat to write a message." Foreground="#97A7B9" TextWrapping="Wrap" FontSize="11" VerticalAlignment="Center"/></DockPanel>
    </Grid></Border>
   </Grid>
   <TextBlock Grid.Row="3" x:Name="Footer" Text="Experimental desktop connection · Codex stays open · Approval prompts stay in Codex" Foreground="#697C90" FontSize="11" Margin="0,14,0,0"/>

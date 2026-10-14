@@ -13,7 +13,7 @@ public static class ChatTransportTests
         string pipeName = "ResourceDesk.fixture." + Guid.NewGuid().ToString("N");
         using var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using var connection = new DesktopChatConnection(pipeName, false);
-        int sent = 0;
+        int sent = 0, steered = 0;
         var serverTask = Task.Run(async () =>
         {
             await server.WaitForConnectionAsync();
@@ -35,6 +35,14 @@ public static class ChatTransportTests
                     if (turn["input"]![0]!["text"]!.ToString() != "A fixture message\nwith Unicode: ä 🔵" || turn["approvalPolicy"] != null || turn["sandboxPolicy"] != null || parameters["context"]!["inheritThreadSettings"]!.GetValue<bool>() != true) throw new Exception("Wrong send payload / changed permissions");
                     result = new { result = new { turn = new { id = "accepted-fixture-turn" } } };
                 }
+                else if (method == "thread-follower-steer-turn")
+                {
+                    Interlocked.Increment(ref steered);
+                    var p = request["params"]!;
+                    string text = p["input"]![0]!["text"]!.ToString();
+                    if (request["version"]!.GetValue<int>() != 1 || request["targetClientId"]!.ToString() != "fixture-owner" || p["restoreMessage"]!["text"]!.ToString() != text || p["restoreMessage"]!["id"]!.ToString() != p["clientUserMessageId"]!.ToString() || p["restoreMessage"]!["context"]!.AsObject().Count != 0 || p["serviceTier"] != null || p["model"] != null || p["approvalPolicy"] != null) throw new Exception("Wrong steering payload / changed settings");
+                    result = text == "Unconfirmed fixture" ? new { result = new { turnId = (string?)null } } : new { result = new { turnId = (string?)"active-fixture-turn" } };
+                }
                 else throw new Exception("Unexpected request");
                 byte[] response = JsonSerializer.SerializeToUtf8Bytes(new { type = "response", requestId = request["requestId"]!.ToString(), resultType = "success", method, handledByClientId = "fixture-owner", result });
                 BinaryPrimitives.WriteInt32LittleEndian(h, response.Length);
@@ -48,8 +56,10 @@ public static class ChatTransportTests
         var owner = await connection.FindOwnerAsync(id);
         if (owner != "fixture-owner") throw new Exception("Wrong owner");
         await connection.SendAsync(id, owner, "A fixture message\nwith Unicode: ä 🔵", Guid.NewGuid().ToString());
+        await connection.SteerAsync(id, owner, "Steer fixture only: ä 🔵", Guid.NewGuid().ToString());
+        try { await connection.SteerAsync(id, owner, "Unconfirmed fixture", Guid.NewGuid().ToString()); throw new Exception("Missing acceptance was treated as delivered"); } catch (IOException) { }
         connection.Dispose(); await serverTask.WaitAsync(TimeSpan.FromSeconds(5));
-        if (sent != 1) throw new Exception("Send must be exactly once");
-        return 3;
+        if (sent != 1 || steered != 2) throw new Exception("Each explicit send/steer must be exactly once");
+        return 6;
     }
 }

@@ -67,6 +67,20 @@ public sealed class DesktopChatConnection : IDisposable
         return response;
     }
     public static Uri ThreadUri(string id) { ValidateId(id); return new Uri("codex://threads/" + id); }
+    public async Task<JsonObject> SteerAsync(string threadId, string owner, string text, string messageId)
+    {
+        ValidateId(threadId); ValidateId(messageId);
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 32000) throw new ArgumentException("Enter a message of 1–32,000 characters.");
+        // The desktop owner binds this request to its current active turn; no permission/model overrides.
+        var response = await RequestAsync("thread-follower-steer-turn", new
+        {
+            conversationId = threadId, clientUserMessageId = messageId,
+            input = new[] { new { type = "text", text, text_elements = Array.Empty<object>() } },
+            restoreMessage = new { id = messageId, text, context = new { } }
+        }, 1, owner);
+        if (response["result"]?["result"]?["turnId"]?.ToString() is not { Length: > 0 }) throw new IOException("Steering acceptance could not be confirmed.");
+        return response;
+    }
     static void ValidateId(string id) { if (!Guid.TryParseExact(id, "D", out _)) throw new ArgumentException("Invalid local chat identifier."); }
 
     void VerifyDesktop()

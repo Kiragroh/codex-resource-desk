@@ -31,7 +31,26 @@ public static class ChatTests
         activity.Observe("a", "Working"); activity.Observe("a", "Offline"); activity.Observe("a", "Ready"); Check(activity.TotalFinished == 1);
         activity.Observe("a", "Working"); activity.Observe("a", "Ready"); activity.Retain(new HashSet<string>());
         Check(activity.Unseen.Count == 0 && activity.TotalFinished == 2);
-        return 12 + DetailsTests();
+        return 12 + DetailsTests() + OutboxTests();
+    }
+    static int OutboxTests()
+    {
+        const string id = "11111111-1111-1111-1111-111111111111";
+        var box = new ChatOutbox(); box.Add(id, "owner", "User explicitly queued this");
+        Check(!box.Reserve(id));
+        try { box.Add(id, "owner", "Do not overwrite"); throw new Exception("Duplicate queue allowed"); } catch (InvalidOperationException) { }
+        Check(box.Get(id)!.Text == "User explicitly queued this");
+        box.Observe(id, "Working", "owner"); Check(!box.Reserve(id));
+        box.Observe(id, "Needs attention", "owner"); Check(!box.Reserve(id));
+        box.Observe(id, "Ready", "owner"); Check(box.Reserve(id) && !box.Reserve(id) && !box.Remove(id));
+        box.Hold(id, "Delivery unconfirmed"); box.Observe(id, "Ready", "owner"); Check(!box.Reserve(id));
+        Check(box.Remove(id)); box.Add(id, "owner", "New queued message");
+        box.Observe(id, "Offline", "owner"); box.Observe(id, "Ready", "owner"); Check(!box.Reserve(id) && box.Get(id)!.Held);
+        box.Remove(id); box.Add(id, "owner", "Another queued message");
+        box.Observe(id, "Ready", "new-owner"); Check(!box.Reserve(id));
+        box.Remove(id); box.Add(id, "owner", "Final queued message"); box.Observe(id, "Ready", "owner");
+        Check(box.Reserve(id)); box.Accepted(id); Check(box.Messages.Count == 0);
+        return 8;
     }
     static int DetailsTests()
     {
