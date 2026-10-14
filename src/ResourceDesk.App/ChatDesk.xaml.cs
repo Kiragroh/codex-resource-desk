@@ -17,12 +17,14 @@ public sealed class ChatRow(ChatEntry entry) : INotifyPropertyChanged
     public string Id => Entry.Id;
     public string Title => Entry.Title;
     public string Project => Entry.Project;
+    public string Folder => Entry.Cwd;
+    public string FolderLabel => string.IsNullOrWhiteSpace(Folder) ? "No folder recorded" : "Folder · " + string.Join(" / ", Folder.TrimEnd('\\', '/').Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2));
     public string When => DateTimeOffset.FromUnixTimeMilliseconds(Entry.UpdatedAt).LocalDateTime.ToString("MMM d · HH:mm");
     public string Status { get; set; } = "Not connected";
     public bool Unseen { get; set; }
     public string QueueNote { get; set; } = "";
     public string Kind => Status switch { "Working" => "working", "Needs attention" => "attention", "Error" => "error", "Ready" when Unseen => "new", "Ready" => "idle", _ => "unavailable" };
-    public string StateLabel => Kind switch { "new" => "Finished · NEW", "idle" => "Ready", "unavailable" => Status == "Not loaded" ? "Not loaded" : "Status unavailable", _ => Status };
+    public string StateLabel => Kind switch { "new" => "Finished · NEW", "idle" => "Ready", "unavailable" => Status is "Not loaded" or "Archived" ? Status : "Status unavailable", _ => Status };
     public string StateColor => Kind switch { "working" => "#80CCEE", "new" or "attention" or "error" => "#C5AFE0", _ => "#879BAF" };
     public event PropertyChangedEventHandler? PropertyChanged;
     public void Changed() => PropertyChanged?.Invoke(this, new(null));
@@ -69,8 +71,10 @@ public partial class ChatDesk : UserControl, IDisposable
             {
                 var (title, project, status) = examples[i];
                 string id = $"00000000-0000-0000-0000-{i + 1:000000000000}";
-                _rows[id] = new(new(id, title, project, "", DateTimeOffset.Now.AddMinutes(-i * 12).ToUnixTimeMilliseconds(), "")) { Status = status, Unseen = i == 1 };
+                _rows[id] = new(new(id, title, project, Path.Combine(@"C:\Projects", project), DateTimeOffset.Now.AddMinutes(-i * 12).ToUnixTimeMilliseconds(), "")) { Status = status, Unseen = i == 1 };
             }
+            var archived = new ChatEntry("99999999-9999-9999-9999-999999999999", "Archived design exploration", "Design studio", @"C:\Projects\ArchiveFixture", DateTimeOffset.Now.AddDays(-7).ToUnixTimeMilliseconds(), "", true);
+            _rows[archived.Id] = new(archived) { Status = "Archived" };
             ConnectionLabel.Text = "DEMO · Simulated chats · Sending disabled"; ApplyFilter(); ChatList.SelectedIndex = 0;
             ActivityLabel.Text = "1 working · 1 new finish · 1 needs attention";
             Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex", "Yes. Your chats stay connected to Codex, with projects and live activity in one place."), new ChatMessage("You", "Keep the conversation easy to scan."), new ChatMessage("Codex · update", "I’m arranging your messages on the right and replies on the left.") };
@@ -104,10 +108,11 @@ public partial class ChatDesk : UserControl, IDisposable
         _refreshing = true; _lastCatalog = DateTime.UtcNow;
         try
         {
-            var catalog = await Task.Run(() => ChatCatalog.Read());
+            var catalog = await Task.Run(() => ChatCatalog.Read(includeArchived: true));
             if (_disposed) return;
             var ids = catalog.Select(c => c.Id).ToHashSet();
-            _activity.Retain(ids);
+            var activeIds = catalog.Where(c => !c.Archived).Select(c => c.Id).ToHashSet();
+            _activity.Retain(activeIds);
             foreach (var id in _rows.Keys.Where(id => !ids.Contains(id)).ToArray())
             {
                 // Keep a paused outbox entry visible so its text can still be recovered or removed.
@@ -120,8 +125,8 @@ public partial class ChatDesk : UserControl, IDisposable
             ApplyFilter();
             await EnsureConnected();
             // Subscribe only to existing owners. This never resumes dormant chats or starts MCPs.
-            var watch = catalog.Take(50).Select(c => c.Id).Concat(_selected == null ? [] : new[] { _selected.Id }).Concat(ActiveChats.Select(r => r.Id)).Concat(_outbox.Messages.Where(m => ids.Contains(m.ThreadId)).Select(m => m.ThreadId)).Distinct().ToArray();
-            foreach (var message in _outbox.Messages.Where(m => !ids.Contains(m.ThreadId))) _outbox.Hold(message.ThreadId, "Paused: chat is no longer in the local catalog.");
+            var watch = catalog.Where(c => !c.Archived).Take(50).Select(c => c.Id).Concat(_selected == null ? [] : new[] { _selected.Id }).Concat(ActiveChats.Select(r => r.Id)).Concat(_outbox.Messages.Where(m => ids.Contains(m.ThreadId)).Select(m => m.ThreadId)).Distinct().Where(activeIds.Contains).ToArray();
+            foreach (var message in _outbox.Messages.Where(m => !activeIds.Contains(m.ThreadId))) _outbox.Hold(message.ThreadId, "Paused: chat is no longer in the local catalog.");
             foreach (var id in _following.Where(id => !watch.Contains(id)).ToArray())
             {
                 if (_states.TryGetValue(id, out var state)) { await _connection!.FollowAsync(id, state.Owner, false); state.Stale(); }
@@ -136,7 +141,7 @@ public partial class ChatDesk : UserControl, IDisposable
     }
     async Task WatchAsync(string id, bool reload = false)
     {
-        if (_disposed || _connection?.Connected != true) return;
+        if (_disposed || _connection?.Connected != true || _rows.GetValueOrDefault(id)?.Entry.Archived == true) return;
         if (!reload && _following.Contains(id) && _states.GetValueOrDefault(id)?.Fresh == true) return;
         try
         {
@@ -168,7 +173,7 @@ public partial class ChatDesk : UserControl, IDisposable
         }
         if (method != "thread-stream-state-changed" || p?["hostId"]?.ToString() != "local") return;
         string id = p["conversationId"]?.ToString() ?? "";
-        if (!_states.TryGetValue(id, out var current) || current.Owner != message["sourceClientId"]?.ToString()) return;
+        if (_rows.GetValueOrDefault(id)?.Entry.Archived == true || !_states.TryGetValue(id, out var current) || current.Owner != message["sourceClientId"]?.ToString()) return;
         if (message["version"]?.GetValue<int>() != 11) { current.Stale(); ConnectionLabel.Text = "Desktop protocol changed · Use the official app"; return; }
         if (p["change"] is JsonObject change)
         {
@@ -182,7 +187,7 @@ public partial class ChatDesk : UserControl, IDisposable
         if (_disposed || _demo) return;
         foreach (var row in _rows.Values)
         {
-            string status = _connection?.Connected != true ? "Offline" : _states.GetValueOrDefault(row.Id)?.Status ?? "Not loaded";
+            string status = row.Entry.Archived ? "Archived" : _connection?.Connected != true ? "Offline" : _states.GetValueOrDefault(row.Id)?.Status ?? "Not loaded";
             _activity.Observe(row.Id, status);
             _outbox.Observe(row.Id, status, _states.GetValueOrDefault(row.Id)?.Owner);
             if (row.Status != status) { row.Status = status; row.Changed(); }
@@ -197,13 +202,15 @@ public partial class ChatDesk : UserControl, IDisposable
             if (row.Unseen != unseen) { row.Unseen = unseen; row.Changed(); }
         }
         ActivityLabel.Text = ActivitySummary;
-        Footer.Text = $"Desktop preview · Watching 50 recent + selected/active chats · {_rows.Count}{(_rows.Count == 500 ? "+" : "")} listed · Approvals stay in Codex";
+        Footer.Text = $"Desktop preview · Watching 50 recent + selected/active chats · {_rows.Count} indexed · Approvals stay in Codex";
         if (_selected != null)
         {
             ChatTitle.Text = _selected.Title;
             ChatSubtitle.Text = $"{_selected.Project}   ·   {_selected.StateLabel}";
-            ShowDetails(_states.GetValueOrDefault(_selected.Id)?.Details());
-            if (_states.TryGetValue(_selected.Id, out var state) && state.FullHistory && state.Revision != _renderedRevision)
+            ChatFolder.Text = _selected.Folder; ChatFolder.ToolTip = _selected.Folder;
+            ShowDetails(_selected.Entry.Archived ? null : _states.GetValueOrDefault(_selected.Id)?.Details());
+            if (_selected.Entry.Archived) { Messages.ItemsSource = null; HistoryNote.Text = "Archived chat · Open in Codex to view its history or restore it. Searching does not unarchive chats."; }
+            if (!_selected.Entry.Archived && _states.TryGetValue(_selected.Id, out var state) && state.FullHistory && state.Revision != _renderedRevision)
             {
                 bool bottom = HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 70;
                 Messages.ItemsSource = state.Messages(); _renderedRevision = state.Revision;
@@ -215,7 +222,7 @@ public partial class ChatDesk : UserControl, IDisposable
     }
     void ShowDetails(ChatDetails? details)
     {
-        Metadata.Visibility = _selected == null ? Visibility.Collapsed : Visibility.Visible;
+        Metadata.Visibility = _selected == null || _selected.Entry.Archived ? Visibility.Collapsed : Visibility.Visible;
         ModelLabel.Text = "Model · " + (details?.Model ?? "Not reported");
         EffortLabel.Text = "Thinking · " + (details?.Effort ?? "Not reported");
         SpeedLabel.Text = details?.Speed ?? "Turbo · unknown";
@@ -236,7 +243,7 @@ public partial class ChatDesk : UserControl, IDisposable
     {
         var selectedId = _selected?.Id;
         var query = Search.Text.Trim();
-        var wanted = _rows.Values.Where(r => query.Length == 0 || r.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || r.Project.Contains(query, StringComparison.OrdinalIgnoreCase)).OrderByDescending(r => r.Entry.UpdatedAt).ThenBy(r => r.Id).ToArray();
+        var wanted = _rows.Values.Where(r => ChatSearch.Matches(r.Entry, query, IncludeArchived.IsChecked == true)).OrderByDescending(r => r.Entry.UpdatedAt).ThenBy(r => r.Id).ToArray();
         _changing = true;
         try
         {
@@ -251,11 +258,14 @@ public partial class ChatDesk : UserControl, IDisposable
         }
         finally { _changing = false; }
         if (ChatList.SelectedItem == null && _selected != null) ClearSelection();
+        SearchResults.Text = $"{wanted.Length} results · {wanted.Count(r => r.Entry.Archived)} archived";
+        NoResults.Visibility = wanted.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoResults.Text = IncludeArchived.IsChecked == true ? "No matching chats. Try part of a title or folder name." : "No matching active chats. Try Include archived or a shorter search.";
     }
     void ClearSelection()
     {
         SaveDraft(); if (_selected != null) _states.GetValueOrDefault(_selected.Id)?.Trim();
-        _selected = null; Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; OpenButton.IsEnabled = false; ShowDetails(null); UpdateSend();
+        _selected = null; Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; ChatFolder.Text = ""; OpenButton.IsEnabled = false; ShowDetails(null); UpdateSend();
     }
     void SaveDraft() { if (_selected != null) _drafts[_selected.Id] = Composer.Text; }
     async void Selected_Changed(object sender, SelectionChangedEventArgs e)
@@ -267,7 +277,7 @@ public partial class ChatDesk : UserControl, IDisposable
         Composer.Text = _selected == null ? "" : _drafts.GetValueOrDefault(_selected.Id, "");
         OpenButton.IsEnabled = _selected != null && !_demo;
         if (_selected == null) { ClearSelection(); return; }
-        ChatTitle.Text = _selected.Title; ChatSubtitle.Text = _selected.Project;
+        ChatTitle.Text = _selected.Title; ChatSubtitle.Text = _selected.Project; ChatFolder.Text = _selected.Folder; ChatFolder.ToolTip = _selected.Folder;
         ShowDetails(null);
         if (_demo) ShowDetails(new("gpt-6-astra", "high", "Turbo · on (Fast)", "DEMO · Example metadata", "Thinking", "Checking the chat states and making sure new finishes stand out. The status indicators will keep their labels when animations are disabled.", DateTimeOffset.Now.AddSeconds(-83).ToUnixTimeMilliseconds()));
         HistoryNote.Text = _demo ? "DEMO · Simulated conversation" : "Loading recent messages. If this chat is not loaded, open it in Codex once, then refresh.";
@@ -277,7 +287,7 @@ public partial class ChatDesk : UserControl, IDisposable
     void UpdateSend()
     {
         var pending = _selected == null ? null : _outbox.Get(_selected.Id);
-        bool canAct = !_demo && !_sending && _selected != null && _connection?.Connected == true && !_uncertain.Contains(_selected.Id) && _states.GetValueOrDefault(_selected.Id)?.Fresh == true;
+        bool canAct = !_demo && !_sending && _selected != null && !_selected.Entry.Archived && _connection?.Connected == true && !_uncertain.Contains(_selected.Id) && _states.GetValueOrDefault(_selected.Id)?.Fresh == true;
         bool busy = _selected?.Status is "Working" or "Needs attention";
         bool hasText = !string.IsNullOrWhiteSpace(Composer.Text);
         bool ready = canAct && _selected?.Status == "Ready" && pending == null;
@@ -289,7 +299,7 @@ public partial class ChatDesk : UserControl, IDisposable
         QueuePanel.Visibility = pending == null ? Visibility.Collapsed : Visibility.Visible;
         QueueStatus.Text = pending?.State ?? ""; QueuedText.Text = pending?.Text ?? "";
         RemoveQueuedButton.IsEnabled = !_demo && pending is { Dispatching: false };
-        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _uncertain.Contains(_selected.Id) ? "Delivery unconfirmed. Check Codex before sending again." : busy ? "Queue: after this work · Steer now: correct the current work" : pending != null ? "Queued message shown above · Keep Resource Desk open" : ready ? "Ctrl+Enter to send · Uses this chat’s existing settings" : "Open Codex to load the chat or answer a pending request.";
+        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _selected.Entry.Archived ? "Archived · Open in Codex to restore this chat before sending" : _uncertain.Contains(_selected.Id) ? "Delivery unconfirmed. Check Codex before sending again." : busy ? "Queue: after this work · Steer now: correct the current work" : pending != null ? "Queued message shown above · Keep Resource Desk open" : ready ? "Ctrl+Enter to send · Uses this chat’s existing settings" : "Open Codex to load the chat or answer a pending request.";
     }
     void Queue_Click(object sender, RoutedEventArgs e)
     {
@@ -313,7 +323,7 @@ public partial class ChatDesk : UserControl, IDisposable
         {
             var connection = _connection;
             var owner = await connection.FindOwnerAsync(queued.ThreadId);
-            if (_disposed || _connection != connection || _states.GetValueOrDefault(queued.ThreadId) is not { Fresh: true, Status: "Ready" } state || owner != queued.Owner || state.Owner != owner)
+            if (_disposed || _connection != connection || queued.Held || _outbox.Get(queued.ThreadId) != queued || _rows.GetValueOrDefault(queued.ThreadId)?.Entry.Archived != false || _states.GetValueOrDefault(queued.ThreadId) is not { Fresh: true, Status: "Ready" } state || owner != queued.Owner || state.Owner != owner)
                 throw new IOException("Chat changed before queued send.");
             dispatched = true; state.Stale();
             await connection.SendAsync(queued.ThreadId, owner, queued.Text, queued.MessageId);
@@ -334,7 +344,7 @@ public partial class ChatDesk : UserControl, IDisposable
         try
         {
             var owner = await connection.FindOwnerAsync(row.Id);
-            if (_states.GetValueOrDefault(row.Id) is not { Fresh: true, Status: "Working" } state || state.Owner != owner) throw new IOException("Chat is no longer working.");
+            if (row.Entry.Archived || _states.GetValueOrDefault(row.Id) is not { Fresh: true, Status: "Working" } state || state.Owner != owner) throw new IOException("Chat is no longer working.");
             dispatched = true;
             await connection.SteerAsync(row.Id, owner, text, Guid.NewGuid().ToString());
             if (_selected?.Id == row.Id && Composer.Text == text) Composer.Clear();
@@ -356,7 +366,7 @@ public partial class ChatDesk : UserControl, IDisposable
         try
         {
             var owner = await connection.FindOwnerAsync(row.Id);
-            if (_states.GetValueOrDefault(row.Id) is not { Fresh: true, Status: "Ready" } state || state.Owner != owner) throw new IOException("The chat state changed. Refresh before sending.");
+            if (row.Entry.Archived || _states.GetValueOrDefault(row.Id) is not { Fresh: true, Status: "Ready" } state || state.Owner != owner) throw new IOException("The chat state changed. Refresh before sending.");
             dispatched = true;
             state.Stale();
             await connection.SendAsync(row.Id, owner, text, Guid.NewGuid().ToString());
@@ -374,13 +384,14 @@ public partial class ChatDesk : UserControl, IDisposable
     public void OpenChat(string id)
     {
         var row = _rows.GetValueOrDefault(id); if (row == null) return;
+        if (row.Entry.Archived) IncludeArchived.IsChecked = true;
         Search.Clear(); ChatList.SelectedItem = row;
         // Acknowledge only once the selected chat has a fresh, visible history (in Paint).
     }
     internal async Task CheckLiveViewAsync()
     {
         if (_rows.Count == 0 || _connection?.Connected != true) throw new InvalidOperationException("Chat catalog or desktop connection unavailable.");
-        var row = _rows.Values.OrderByDescending(r => r.Entry.UpdatedAt).First();
+        var row = _rows.Values.Where(r => !r.Entry.Archived).OrderByDescending(r => r.Entry.UpdatedAt).First();
         OpenChat(row.Id);
         var wait = Stopwatch.StartNew();
         while (_states.GetValueOrDefault(row.Id) is not { FullHistory: true, Fresh: true })
@@ -396,6 +407,16 @@ public partial class ChatDesk : UserControl, IDisposable
         Composer.Clear(); _drafts.Clear();
         await Task.Delay(1000); Paint();
         if (QueueButton.IsEnabled || SteerButton.IsEnabled) throw new InvalidOperationException("Empty composer enabled active send modes.");
+        var archivedRow = _rows.Values.FirstOrDefault(r => r.Entry.Archived);
+        if (archivedRow != null)
+        {
+            OpenChat(archivedRow.Id); Paint();
+            Composer.Text = "Archived guard fixture — never sent";
+            if (SendButton.IsEnabled || QueueButton.IsEnabled || SteerButton.IsEnabled || !HistoryNote.Text.StartsWith("Archived")) throw new InvalidOperationException("Archived chat guard failed.");
+            Composer.Clear(); IncludeArchived.IsChecked = false; OpenChat(row.Id);
+            await Task.Delay(800); Paint();
+        }
+        Console.WriteLine($"PASS: archive search: {_rows.Values.Count(r => r.Entry.Archived)} archived records; archived send guards checked when present.");
         Console.WriteLine($"PASS: native chat view: {_rows.Count} rows, {_following.Count} subscriptions, message rendering, empty-send guard, queue/steer guards, search, draft restore. No prompts sent.");
     }
     internal async Task CheckDemoStatesAsync()
@@ -412,6 +433,15 @@ public partial class ChatDesk : UserControl, IDisposable
         Check(LiveIcon.IsAnimating == SystemParameters.ClientAreaAnimation, "visible clock resumed");
         Check(!SendButton.IsEnabled && !OpenButton.IsEnabled, "demo read-only");
         Check(QueuePanel.IsVisible && QueueButton.IsVisible && SteerButton.IsVisible && !QueueButton.IsEnabled && !SteerButton.IsEnabled && !RemoveQueuedButton.IsEnabled, "queue/steer layout and demo guards");
+        var previous = _selected;
+        var previousMessages = Messages.ItemsSource;
+        Search.Text = "archivefixture"; Check(_visible.Count == 0, "archive excluded by default");
+        IncludeArchived.IsChecked = true; Check(_visible.Count == 1 && _visible[0].Entry.Archived, "archive folder search");
+        ChatList.SelectedIndex = 0; Check(!SendButton.IsEnabled && !QueueButton.IsEnabled && !SteerButton.IsEnabled, "archive read only");
+        IncludeArchived.IsChecked = false; Check(_selected == null, "scope change clears archived selection");
+        Search.Text = "resource companion"; Check(_visible.Count == 1, "multiword title search");
+        Search.Clear(); ChatList.SelectedItem = previous; Messages.ItemsSource = previousMessages;
+        Console.WriteLine("PASS: 5 native search checks (archive scope, folder/title search, selection and send guards).");
         Console.WriteLine("PASS: 8 native chat state checks (state cues, metadata, reduced motion, hidden animation, queue/steer and read-only demo).");
     }
     void Open_Click(object sender, RoutedEventArgs e)
@@ -420,7 +450,9 @@ public partial class ChatDesk : UserControl, IDisposable
         try { Process.Start(new ProcessStartInfo(DesktopChatConnection.ThreadUri(_selected.Id).AbsoluteUri) { UseShellExecute = true }); }
         catch (Win32Exception) { MessageBox.Show("Windows could not open Codex. Start the official app and select this chat.", "Resource Desk"); }
     }
-    void Search_Changed(object sender, TextChangedEventArgs e) { if (ChatList != null) ApplyFilter(); }
+    void Search_Changed(object sender, TextChangedEventArgs e) { if (ChatList != null && IncludeArchived != null) ApplyFilter(); }
+    void ArchiveScope_Changed(object sender, RoutedEventArgs e) { if (ChatList != null) ApplyFilter(); }
+    void ClearSearch_Click(object sender, RoutedEventArgs e) { Search.Clear(); Search.Focus(); }
     void Composer_Changed(object sender, TextChangedEventArgs e) { if (SendButton != null) UpdateSend(); }
     async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); if (_selected != null) await WatchAsync(_selected.Id, true); }
     void Composer_KeyDown(object sender, KeyEventArgs e)

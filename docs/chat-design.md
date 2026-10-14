@@ -1,6 +1,6 @@
-# Local chat companion, v0.2.2 preview
+# Local chat companion, v0.2.4 preview
 
-The Chats view lists up to 500 non-archived local Codex chats, newest activity first, with search and project labels. It uses a read-only Windows SQLite connection to the existing local catalog. New catalog project assignments take precedence; missing assignments can use the desktop's legacy local-project map, respecting explicit projectless entries. No database, rollout, account token or desktop configuration is written.
+The Chats view indexes all local Codex chats, including archived metadata, newest activity first, with title/project/folder search and project labels. Archived matches are opt-in. It uses a read-only Windows SQLite connection to the existing local catalog. New catalog project assignments take precedence; missing assignments can use the desktop's legacy local-project map, respecting explicit projectless entries. No database, rollout, account token or desktop configuration is written.
 
 ## Connection
 
@@ -41,3 +41,9 @@ Queue is a session-only, one-message-per-chat outbox, separate from the official
 Steer now uses the owner's version-1 thread-follower-steer-turn request, with text input, a fresh client message ID and text-only restoreMessage/context. The desktop binds it to its current active turn. No model, service tier, permissions or workspace overrides are submitted. A nonempty turnId acknowledgment is required; uncertain delivery keeps the draft and blocks another attempt. Approval/input-request states disable steering. There is no stop or interrupt control.
 
 Transport tests exercise accepted and unconfirmed steering without invoking a model. Outbox fixtures cover single reservation, attention waits, duplicate rejection, cancellation, disconnected/changed-owner holds and no retry after uncertainty. The real desktop is only read during verification; no live queue/steer prompt has been sent by development checks.
+
+## Search and archives (0.2.4)
+
+The catalog has no 500-row LIMIT. Archived metadata is read with the same local/root-chat exclusions and legacy project mapping, then filtered by the visible Include archived switch. Search is case-insensitive, normalizes slash direction and requires all whitespace-separated terms to occur across title, project name or cwd. Message content is not searched. Folder labels show the last two path components, and hover/selected-header text provides the full recorded cwd.
+
+Archived chats are excluded from stream subscriptions and all Send/Queue/Steer actions, including rechecks immediately before dispatch. Queued work for a newly archived chat is held. Selecting an archived result shows an explicit history/restoration handoff to the official app; the search never edits the catalog or restores a chat. A scope change that hides the selected row clears its send target while preserving its draft. Active status monitoring keeps the existing bounded watch set.

@@ -1,3 +1,10 @@
+# 0.2.4 title/folder/archive search verification
+
+- 74 fixture groups: existing checks plus title/project/path/multiword/archive matching and a temporary 501-chat SQLite fixture proving the old cutoff is removed, archived scope is correct and subagents stay excluded.
+- 20 native demo UI checks passed, including archive checkbox behavior, folder/title search, clearing hidden selection and send guards.
+- Live read-only catalog: 634 records, 354 archived at verification time. Archive selection/action guards and existing message/search/draft checks passed. No prompts sent, no chat restored.
+- Release build: zero warnings/errors. Demo and live layout inspected. Search uses catalog metadata only; archived message history remains in the official app.
+
 # 0.2.3 conversation layout verification
 
 Presentation-only update: right-aligned blue user bubbles, left-aligned neutral replies and purple progress updates. Demo and real local chat rendering inspected, including wrapped text and bounded width. Release build had zero warnings/errors; the existing 65 fixture groups, 15 demo UI checks and live history/send-guard checks passed. No prompts sent and no new test suite added for this visual change.

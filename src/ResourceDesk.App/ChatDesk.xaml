@@ -8,7 +8,17 @@
   <Border Grid.Row="1" Background="#142638" CornerRadius="10" Padding="14,10" Margin="0,0,0,16"><DockPanel><TextBlock x:Name="ActivityLabel" DockPanel.Dock="Right" Foreground="#B49DD2"/><TextBlock x:Name="ConnectionLabel" Text="Connecting to Codex desktop…" Foreground="#80CCEE"/></DockPanel></Border>
   <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="330"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
    <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <TextBox x:Name="Search" TextChanged="Search_Changed" ToolTip="Search chat titles and project names" AutomationProperties.Name="Search chats and projects" Margin="0,0,0,10"/>
+    <StackPanel Margin="0,0,0,10">
+     <TextBlock Text="FIND A CONVERSATION" Foreground="#97A7B9" FontSize="10" Margin="0,0,0,6"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="×" Click="ClearSearch_Click" Padding="10,5" Margin="5,0,0,0" ToolTip="Clear search" AutomationProperties.Name="Clear search"/>
+      <Grid><TextBox x:Name="Search" TextChanged="Search_Changed" ToolTip="Search chat title, project name or full folder path. Combine words to narrow results." AutomationProperties.Name="Search chat titles, projects and folders"/>
+       <TextBlock Text="Title, project or folder…" Foreground="#697C90" Margin="12,8" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text.Length, ElementName=Search}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      </Grid>
+     </DockPanel>
+     <CheckBox x:Name="IncludeArchived" Content="Include archived" Checked="ArchiveScope_Changed" Unchecked="ArchiveScope_Changed" Margin="0,8,0,6"/>
+     <TextBlock x:Name="SearchResults" Foreground="#879BAF" FontSize="10"/>
+    </StackPanel>
+    <TextBlock x:Name="NoResults" Grid.Row="1" TextWrapping="Wrap" Foreground="#97A7B9" Margin="10,15" Visibility="Collapsed" Panel.ZIndex="1" IsHitTestVisible="False"/>
     <ListBox x:Name="ChatList" Grid.Row="1" Background="#0D1117" BorderThickness="0" Foreground="#F0F4F8" SelectionChanged="Selected_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,7"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Row" Background="#151C24" BorderBrush="#293441" BorderThickness="1" CornerRadius="10"><ContentPresenter/></Border><ControlTemplate.Triggers>
       <DataTrigger Binding="{Binding Kind}" Value="working"><Setter TargetName="Row" Property="Background" Value="#112535"/><Setter TargetName="Row" Property="BorderBrush" Value="#235779"/></DataTrigger>
@@ -19,6 +29,7 @@
      <ListBox.ItemTemplate><DataTemplate><Grid Margin="12"><Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <local:ChatStatusIcon Kind="{Binding Kind}" VerticalAlignment="Top" Margin="0,1,6,0" ToolTip="{Binding StateLabel}"/>
       <StackPanel Grid.Column="1"><TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxHeight="42" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="{Binding Project}" Foreground="#80CCEE" FontSize="11" Margin="0,7,0,7" TextTrimming="CharacterEllipsis"/>
+       <TextBlock Text="{Binding FolderLabel}" ToolTip="{Binding Folder}" Foreground="#879BAF" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
        <TextBlock Text="{Binding QueueNote}" Foreground="#B49DD2" FontSize="10" Margin="0,0,0,4"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding QueueNote}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
        <DockPanel><TextBlock Text="{Binding When}" DockPanel.Dock="Right" Foreground="#879BAF" FontSize="10" Margin="6,0,0,0"/><TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColor}" FontWeight="SemiBold" FontSize="11"/></DockPanel>
       </StackPanel></Grid></DataTemplate></ListBox.ItemTemplate>
@@ -26,6 +37,7 @@
    </Grid>
    <Border Grid.Column="2" Background="#121A23" CornerRadius="12" BorderBrush="#2A3441" BorderThickness="1" Padding="18"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <StackPanel><DockPanel><Button DockPanel.Dock="Right" x:Name="OpenButton" Content="Open in Codex ↗" Click="Open_Click" IsEnabled="False" Margin="10,0,0,0"/><TextBlock x:Name="ChatTitle" Text="Choose a conversation" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/></DockPanel><TextBlock x:Name="ChatSubtitle" Foreground="#97A7B9" Margin="0,8,0,10" TextWrapping="Wrap"/>
+     <TextBlock x:Name="ChatFolder" Foreground="#879BAF" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
      <WrapPanel x:Name="Metadata" Visibility="Collapsed" ToolTip="Reported chat settings; actual generation speed is not measured.">
       <Border Style="{StaticResource MetaChip}"><TextBlock x:Name="ModelLabel" FontSize="11" Foreground="#C9E9F7"/></Border>
       <Border Style="{StaticResource MetaChip}"><TextBlock x:Name="EffortLabel" FontSize="11" Foreground="#BAC8D8"/></Border>
