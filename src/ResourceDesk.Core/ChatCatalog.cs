@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace ResourceDesk.Core;
 
-public sealed record ChatEntry(string Id, string Title, string Project, string Cwd, long UpdatedAt, string Preview, bool Archived = false);
+public sealed record ChatEntry(string Id, string Title, string Project, string Cwd, long UpdatedAt, string Preview, bool Archived = false, string RolloutPath = "");
 
 /// <summary>Read-only catalog; Windows' own SQLite. Never repairs or writes Codex state.</summary>
 public static class ChatCatalog
@@ -18,13 +18,13 @@ public static class ChatCatalog
         {
             if (sqlite3_open_v2(database, out db, 1, IntPtr.Zero) != 0) throw new IOException("Cannot open the local Codex chat catalog.");
             sqlite3_busy_timeout(db, 1000);
-            string sql = "SELECT t.id, COALESCE(NULLIF(t.name,''),NULLIF(t.title,''),'Untitled chat'), COALESCE(p.name,'No project'), t.cwd, MAX(COALESCE(t.recency_at_ms,0),COALESCE(t.updated_at_ms,t.updated_at*1000)), t.preview, t.archived FROM threads t LEFT JOIN projects p ON p.id=t.project_id WHERE " + (includeArchived ? "" : "t.archived=0 AND ") + " (t.agent_path IS NULL OR t.agent_path='' OR t.agent_path='/root') AND t.source NOT LIKE '%subagent%' AND COALESCE(t.originator,'')!='codex_cloud' ORDER BY 5 DESC, t.id";
+            string sql = "SELECT t.id, COALESCE(NULLIF(t.name,''),NULLIF(t.title,''),'Untitled chat'), COALESCE(p.name,'No project'), t.cwd, MAX(COALESCE(t.recency_at_ms,0),COALESCE(t.updated_at_ms,t.updated_at*1000)), t.preview, t.archived, t.rollout_path FROM threads t LEFT JOIN projects p ON p.id=t.project_id WHERE " + (includeArchived ? "" : "t.archived=0 AND ") + " (t.agent_path IS NULL OR t.agent_path='' OR t.agent_path='/root') AND t.source NOT LIKE '%subagent%' AND COALESCE(t.originator,'')!='codex_cloud' ORDER BY 5 DESC, t.id";
             if (sqlite3_prepare_v2(db, sql, -1, out statement, IntPtr.Zero) != 0) throw new IOException("Codex chat catalog format is not supported by this version.");
             var rows = new List<ChatEntry>(); int result;
             while ((result = sqlite3_step(statement)) == 100)
             {
                 string S(int n) => Marshal.PtrToStringUTF8(sqlite3_column_text(statement, n)) ?? "";
-                if (Guid.TryParse(S(0), out _)) rows.Add(new(S(0), S(1), S(2), S(3), sqlite3_column_int64(statement, 4), S(5), sqlite3_column_int64(statement, 6) != 0));
+                if (Guid.TryParse(S(0), out _)) rows.Add(new(S(0), S(1), S(2), S(3), sqlite3_column_int64(statement, 4), S(5), sqlite3_column_int64(statement, 6) != 0, S(7)));
             }
             if (result != 101) throw new IOException("Codex chat catalog could not be read completely.");
             string globals = Path.Combine(Path.GetDirectoryName(database)!, ".codex-global-state.json");

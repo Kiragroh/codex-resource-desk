@@ -16,6 +16,8 @@
       </Grid>
      </DockPanel>
      <CheckBox x:Name="IncludeArchived" Content="Include archived" Checked="ArchiveScope_Changed" Unchecked="ArchiveScope_Changed" Margin="0,8,0,6"/>
+     <CheckBox x:Name="SearchMessageText" Content="Search message text" Checked="ArchiveScope_Changed" Unchecked="ArchiveScope_Changed" Margin="0,0,0,6" ToolTip="Optional local history search. Matches words in a message plus its title/project/folder. No tool output or private reasoning. Off by default."/>
+     <DockPanel x:Name="ContentSearchPanel" Visibility="Collapsed" Margin="0,0,0,6"><Button x:Name="StopSearchButton" DockPanel.Dock="Right" Content="Stop" Click="StopSearch_Click" Padding="8,3" Margin="6,0,0,0"/><TextBlock x:Name="ContentSearchStatus" Foreground="#80CCEE" FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
      <TextBlock x:Name="SearchResults" Foreground="#879BAF" FontSize="10"/>
     </StackPanel>
     <TextBlock x:Name="NoResults" Grid.Row="1" TextWrapping="Wrap" Foreground="#97A7B9" Margin="10,15" Visibility="Collapsed" Panel.ZIndex="1" IsHitTestVisible="False"/>
@@ -30,6 +32,7 @@
       <local:ChatStatusIcon Kind="{Binding Kind}" VerticalAlignment="Top" Margin="0,1,6,0" ToolTip="{Binding StateLabel}"/>
       <StackPanel Grid.Column="1"><TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxHeight="42" FontWeight="SemiBold" FontSize="13"/><TextBlock Text="{Binding Project}" Foreground="#80CCEE" FontSize="11" Margin="0,7,0,7" TextTrimming="CharacterEllipsis"/>
        <TextBlock Text="{Binding FolderLabel}" ToolTip="{Binding Folder}" Foreground="#879BAF" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+       <TextBlock Text="{Binding MatchExcerpt}" ToolTip="{Binding MatchExcerpt}" Foreground="#C5AFE0" FontSize="11" TextWrapping="Wrap" MaxHeight="46" Margin="0,0,0,6"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding MatchExcerpt}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
        <TextBlock Text="{Binding QueueNote}" Foreground="#B49DD2" FontSize="10" Margin="0,0,0,4"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding QueueNote}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
        <DockPanel><TextBlock Text="{Binding When}" DockPanel.Dock="Right" Foreground="#879BAF" FontSize="10" Margin="6,0,0,0"/><TextBlock Text="{Binding StateLabel}" Foreground="{Binding StateColor}" FontWeight="SemiBold" FontSize="11"/></DockPanel>
       </StackPanel></Grid></DataTemplate></ListBox.ItemTemplate>

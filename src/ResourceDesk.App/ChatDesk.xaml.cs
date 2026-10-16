@@ -23,6 +23,7 @@ public sealed class ChatRow(ChatEntry entry) : INotifyPropertyChanged
     public string Status { get; set; } = "Not connected";
     public bool Unseen { get; set; }
     public string QueueNote { get; set; } = "";
+    public string MatchExcerpt { get; set; } = "";
     public string Kind => Status switch { "Working" => "working", "Needs attention" => "attention", "Error" => "error", "Ready" when Unseen => "new", "Ready" => "idle", _ => "unavailable" };
     public string StateLabel => Kind switch { "new" => "Finished · NEW", "idle" => "Ready", "unavailable" => Status is "Not loaded" or "Archived" ? Status : "Status unavailable", _ => Status };
     public string StateColor => Kind switch { "working" => "#80CCEE", "new" or "attention" or "error" => "#C5AFE0", _ => "#879BAF" };
@@ -40,6 +41,10 @@ public partial class ChatDesk : UserControl, IDisposable
     readonly HashSet<string> _following = [];
     readonly ChatActivityTracker _activity = new();
     readonly ChatOutbox _outbox = new();
+    readonly SemaphoreSlim _searchGate = new(1, 1);
+    readonly Dictionary<string, string> _contentHits = [];
+    CancellationTokenSource? _contentCancellation;
+    long _searchGeneration;
     public bool CountAllFinished { get; set; }
     public int RunningCount => ActiveChats.Count(r => r.Status == "Working");
     public int FinishedCount => CountAllFinished ? _activity.TotalFinished : _activity.Unseen.Count;
@@ -243,7 +248,15 @@ public partial class ChatDesk : UserControl, IDisposable
     {
         var selectedId = _selected?.Id;
         var query = Search.Text.Trim();
-        var wanted = _rows.Values.Where(r => ChatSearch.Matches(r.Entry, query, IncludeArchived.IsChecked == true)).OrderByDescending(r => r.Entry.UpdatedAt).ThenBy(r => r.Id).ToArray();
+        bool archives = IncludeArchived.IsChecked == true;
+        foreach (var row in _rows.Values)
+        {
+            string excerpt = SearchMessageText.IsChecked == true ? _contentHits.GetValueOrDefault(row.Id, "") : "";
+            if (row.MatchExcerpt != excerpt) { row.MatchExcerpt = excerpt; row.Changed(); }
+        }
+        var wanted = _rows.Values.Where(r => (!r.Entry.Archived || archives) &&
+            (ChatSearch.Matches(r.Entry, query, archives) || (SearchMessageText.IsChecked == true && _contentHits.ContainsKey(r.Id))))
+            .OrderByDescending(r => r.Entry.UpdatedAt).ThenBy(r => r.Id).ToArray();
         _changing = true;
         try
         {
@@ -260,7 +273,71 @@ public partial class ChatDesk : UserControl, IDisposable
         if (ChatList.SelectedItem == null && _selected != null) ClearSelection();
         SearchResults.Text = $"{wanted.Length} results · {wanted.Count(r => r.Entry.Archived)} archived";
         NoResults.Visibility = wanted.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NoResults.Text = IncludeArchived.IsChecked == true ? "No matching chats. Try part of a title or folder name." : "No matching active chats. Try Include archived or a shorter search.";
+        NoResults.Text = SearchMessageText.IsChecked == true ? "No matches yet. Check search progress above; try fewer words or Include archived." : "No matching chats. Try Search message text, Include archived or fewer words.";
+    }
+    async void RestartContentSearch()
+    {
+        long generation = ++_searchGeneration;
+        _contentCancellation?.Cancel(); _contentHits.Clear();
+        if (ChatList == null || SearchMessageText == null) return;
+        ApplyFilter();
+        string query = Search.Text.Trim(); bool archives = IncludeArchived.IsChecked == true;
+        ContentSearchPanel.Visibility = SearchMessageText.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        StopSearchButton.Visibility = Visibility.Collapsed;
+        if (SearchMessageText.IsChecked != true || query.Length == 0 || _disposed)
+        { ContentSearchStatus.Text = "Type words to search local messages."; return; }
+        var cancellation = new CancellationTokenSource(); _contentCancellation = cancellation;
+        StopSearchButton.Visibility = Visibility.Visible; ContentSearchStatus.Text = "Preparing local message search…";
+        try
+        {
+            await Task.Delay(350, cancellation.Token);
+            var entries = _rows.Values.Select(r => r.Entry).ToArray();
+            // Serialize workers: rapidly typing cannot create overlapping disk scans.
+            await _searchGate.WaitAsync(cancellation.Token);
+            ChatContentResult result;
+            try
+            {
+                var lastProgress = DateTime.MinValue;
+                result = await Task.Run(() => ChatContentSearch.Search(entries, query, archives, cancellation.Token, p =>
+                {
+                    if (DateTime.UtcNow - lastProgress < TimeSpan.FromMilliseconds(150)) return;
+                    lastProgress = DateTime.UtcNow;
+                    Dispatcher.BeginInvoke(() =>
+                    {
+                        if (!_disposed && generation == _searchGeneration && !cancellation.IsCancellationRequested)
+                            ContentSearchStatus.Text = $"Searching local messages · {p.Checked}/{p.Total} chats";
+                    });
+                }, hit => Dispatcher.BeginInvoke(() =>
+                {
+                    if (_disposed || generation != _searchGeneration || cancellation.IsCancellationRequested) return;
+                    _contentHits[hit.Id] = hit.Excerpt; ApplyFilter();
+                })), cancellation.Token);
+            }
+            finally { _searchGate.Release(); }
+            if (_disposed || generation != _searchGeneration || cancellation.IsCancellationRequested) return;
+            foreach (var hit in result.Hits) _contentHits[hit.Id] = hit.Excerpt;
+            var progress = result.Progress;
+            ContentSearchStatus.Text = $"Message search done · {progress.Checked} chats checked" +
+                (progress.Unavailable > 0 ? $" · {progress.Unavailable} histories unavailable" : "") +
+                (progress.Incomplete > 0 ? $" · {progress.Incomplete} histories partly read" : "");
+            ContentSearchStatus.ToolTip = "Local saved user/Codex messages only. Words must match metadata and/or one message. Oversized or malformed records are skipped and reported. Refresh chats repeats the search; no continuous history scan.";
+            ApplyFilter();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        { if (generation == _searchGeneration && !_disposed) ContentSearchStatus.Text = "Search unavailable. Refresh chats to try again."; }
+        finally
+        {
+            if (ReferenceEquals(_contentCancellation, cancellation)) _contentCancellation = null;
+            cancellation.Dispose();
+            if (!_disposed && generation == _searchGeneration) StopSearchButton.Visibility = Visibility.Collapsed;
+        }
+    }
+    void StopSearch_Click(object sender, RoutedEventArgs e)
+    {
+        ++_searchGeneration; _contentCancellation?.Cancel();
+        StopSearchButton.Visibility = Visibility.Collapsed;
+        ContentSearchStatus.Text = "Stopped · Results so far shown. Refresh chats to search again.";
     }
     void ClearSelection()
     {
@@ -440,7 +517,40 @@ public partial class ChatDesk : UserControl, IDisposable
         ChatList.SelectedIndex = 0; Check(!SendButton.IsEnabled && !QueueButton.IsEnabled && !SteerButton.IsEnabled, "archive read only");
         IncludeArchived.IsChecked = false; Check(_selected == null, "scope change clears archived selection");
         Search.Text = "resource companion"; Check(_visible.Count == 1, "multiword title search");
+        string fixture = Path.Combine(Path.GetTempPath(), "ResourceDesk.UiSearch." + Guid.NewGuid().ToString("N") + ".jsonl");
+        var archivedFixture = _rows.Values.Single(r => r.Entry.Archived);
+        try
+        {
+            File.WriteAllText(fixture, "{\"type\":\"event_msg\",\"payload\":{\"type\":\"agent_message\",\"message\":\"The vendor codec needs its matching library.\"}}\n");
+            previous!.Entry = previous.Entry with { RolloutPath = fixture };
+            archivedFixture.Entry = archivedFixture.Entry with { RolloutPath = fixture };
+            Search.Text = "vendor codec";
+            Check(SearchMessageText.IsChecked != true && _visible.Count == 0 && _contentCancellation == null, "content search off by default");
+            async Task Finished()
+            {
+                var timer = Stopwatch.StartNew();
+                while (_contentCancellation != null) { if (timer.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException("Demo message search timed out."); await Task.Delay(30); }
+            }
+            SearchMessageText.IsChecked = true; await Finished();
+            Check(_visible.Count == 1 && _visible[0].MatchExcerpt.Contains("vendor codec"), "content-only hit with excerpt");
+            IncludeArchived.IsChecked = true; await Finished();
+            Check(_visible.Count == 2, "archive content search opt-in");
+            Search.Text = "missing_query"; Search.Text = "vendor codec"; await Finished();
+            Check(_visible.Count == 2, "newest query wins after cancellation");
+            SearchMessageText.IsChecked = false;
+            Check(_visible.Count == 0 && _contentHits.Count == 0, "switch off removes content results immediately");
+            SearchMessageText.IsChecked = true; StopSearch_Click(this, new()); await Task.Delay(450);
+            Check(_visible.Count == 0 && ContentSearchStatus.Text.StartsWith("Stopped"), "stop prevents stale result delivery");
+            SearchMessageText.IsChecked = false; IncludeArchived.IsChecked = false;
+        }
+        finally
+        {
+            previous!.Entry = previous.Entry with { RolloutPath = "" };
+            archivedFixture.Entry = archivedFixture.Entry with { RolloutPath = "" };
+            if (File.Exists(fixture)) File.Delete(fixture);
+        }
         Search.Clear(); ChatList.SelectedItem = previous; Messages.ItemsSource = previousMessages;
+        Console.WriteLine("PASS: 6 native message search checks (opt-in, excerpts, archives, query cancellation, switch off and stop).");
         Console.WriteLine("PASS: 5 native search checks (archive scope, folder/title search, selection and send guards).");
         Console.WriteLine("PASS: 8 native chat state checks (state cues, metadata, reduced motion, hidden animation, queue/steer and read-only demo).");
     }
@@ -450,16 +560,16 @@ public partial class ChatDesk : UserControl, IDisposable
         try { Process.Start(new ProcessStartInfo(DesktopChatConnection.ThreadUri(_selected.Id).AbsoluteUri) { UseShellExecute = true }); }
         catch (Win32Exception) { MessageBox.Show("Windows could not open Codex. Start the official app and select this chat.", "Resource Desk"); }
     }
-    void Search_Changed(object sender, TextChangedEventArgs e) { if (ChatList != null && IncludeArchived != null) ApplyFilter(); }
-    void ArchiveScope_Changed(object sender, RoutedEventArgs e) { if (ChatList != null) ApplyFilter(); }
+    void Search_Changed(object sender, TextChangedEventArgs e) { if (ChatList != null && IncludeArchived != null && SearchMessageText != null) RestartContentSearch(); }
+    void ArchiveScope_Changed(object sender, RoutedEventArgs e) { if (ChatList != null && SearchMessageText != null) RestartContentSearch(); }
     void ClearSearch_Click(object sender, RoutedEventArgs e) { Search.Clear(); Search.Focus(); }
     void Composer_Changed(object sender, TextChangedEventArgs e) { if (SendButton != null) UpdateSend(); }
-    async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); if (_selected != null) await WatchAsync(_selected.Id, true); }
+    async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); RestartContentSearch(); if (_selected != null) await WatchAsync(_selected.Id, true); }
     void Composer_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) { e.Handled = true; Steer_Click(sender, e); }
         else if (Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; if (_selected?.Status is "Working" or "Needs attention") Queue_Click(sender, e); else Send_Click(sender, e); }
     }
-    public void Dispose() { _disposed = true; _timer.Stop(); _connection?.Dispose(); _states.Clear(); _drafts.Clear(); }
+    public void Dispose() { _disposed = true; ++_searchGeneration; _contentCancellation?.Cancel(); _timer.Stop(); _connection?.Dispose(); _states.Clear(); _drafts.Clear(); }
 }

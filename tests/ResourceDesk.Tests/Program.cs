@@ -17,5 +17,12 @@ if (args.Contains("--sample"))
     return;
 }
 if (args.Contains("--chat-probe")) { await ChatTests.Probe(); return; }
-var count = ConfigTests.Run() + ProcessTests.Run() + ChatTests.Run() + ChatSearchTests.Run() + await ChatTransportTests.Run();
+if (args.Contains("--content-probe"))
+{
+    var timer = Stopwatch.StartNew();
+    var result = ChatContentSearch.Search(ChatCatalog.Read(includeArchived: true), "VisionRT DLLs", true);
+    Console.WriteLine(JsonSerializer.Serialize(new { result.Progress, hits = result.Hits.Select(h => h.Id), elapsedMs = timer.ElapsedMilliseconds }));
+    return;
+}
+var count = ConfigTests.Run() + ProcessTests.Run() + ChatTests.Run() + ChatSearchTests.Run() + ChatContentSearchTests.Run() + await ChatTransportTests.Run();
 Console.WriteLine($"PASS: {count} safety fixture groups; no live integrations modified.");

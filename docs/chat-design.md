@@ -1,4 +1,4 @@
-# Local chat companion, v0.2.4 preview
+# Local chat companion, v0.2.5 preview
 
 The Chats view indexes all local Codex chats, including archived metadata, newest activity first, with title/project/folder search and project labels. Archived matches are opt-in. It uses a read-only Windows SQLite connection to the existing local catalog. New catalog project assignments take precedence; missing assignments can use the desktop's legacy local-project map, respecting explicit projectless entries. No database, rollout, account token or desktop configuration is written.
 
@@ -42,8 +42,14 @@ Steer now uses the owner's version-1 thread-follower-steer-turn request, with te
 
 Transport tests exercise accepted and unconfirmed steering without invoking a model. Outbox fixtures cover single reservation, attention waits, duplicate rejection, cancellation, disconnected/changed-owner holds and no retry after uncertainty. The real desktop is only read during verification; no live queue/steer prompt has been sent by development checks.
 
-## Search and archives (0.2.4)
+## Search and archives (0.2.5)
 
-The catalog has no 500-row LIMIT. Archived metadata is read with the same local/root-chat exclusions and legacy project mapping, then filtered by the visible Include archived switch. Search is case-insensitive, normalizes slash direction and requires all whitespace-separated terms to occur across title, project name or cwd. Message content is not searched. Folder labels show the last two path components, and hover/selected-header text provides the full recorded cwd.
+The catalog has no 500-row LIMIT. Archived metadata is read with the same local/root-chat exclusions and legacy project mapping, then filtered by the visible Include archived switch. Search is case-insensitive, normalizes slash direction and requires all whitespace-separated terms to occur across title, project name or cwd. Message content is searched only when **Search message text** is enabled. The default remains metadata only. Folder labels show the last two path components, and hover/selected-header text provides the full recorded cwd.
 
 Archived chats are excluded from stream subscriptions and all Send/Queue/Steer actions, including rechecks immediately before dispatch. Queued work for a newly archived chat is held. Selecting an archived result shows an explicit history/restoration handoff to the official app; the search never edits the catalog or restores a chat. A scope change that hides the selected row clears its send target while preserving its draft. Active status monitoring keeps the existing bounded watch set.
+
+## Optional message search (0.2.5)
+
+Read rollout_path from the same read-only catalog. An explicit toggle plus a nonempty query starts a debounced, cancellable worker. A semaphore allows only one scan at a time, and a generation check rejects stale results/progress. Matches appear incrementally and Stop retains results found so far. Periodic catalog refresh does not rescan histories; the Refresh chats button does. Archive scope applies before opening files. Metadata hits need no history read.
+
+Stream JSONL with 16 KiB buffers and a two-million-character record cap. Search user_message/agent_message events and user/assistant response messages with final/commentary/no channel, excluding analysis, tool results and system/developer messages. Terms may span metadata plus one visible message. Store only one 260-character excerpt per hit, with no disk index. Missing files and oversized/malformed records produce coverage counts; these are not silently treated as complete no-match results. Files are opened read-only with sharing for active Codex writers.

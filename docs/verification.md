@@ -1,3 +1,11 @@
+# 0.2.5 optional message-search verification
+
+- 90 fixture groups: visible messages, escaped Unicode, metadata plus message matching, archive scope, reasoning/tool exclusion, missing files, bounded records/excerpts, incremental hits and cancellation.
+- 26 native demo UI checks, including opt-in default, content-only excerpts, archive scope, rapid query changes, disabling content search and Stop.
+- Live read-only search: 639 chats, no unavailable files, three matches for VisionRT DLLs; the requested chat is among them. 237 histories contain oversized/malformed records and are reported as partly read. 147.5 seconds for the all-archive query; local catalog history totals about 50.3 GiB. A process sample showed about 89 MiB working set; this is not a peak-memory benchmark.
+- Live native chat view: 639 rows, archive guards, empty-send/queue/steer guards, selection and draft restoration passed.
+- Release build: zero warnings/errors. Native demo layout inspected. No prompts sent, chats restored or integration settings changed.
+
 # 0.2.4 title/folder/archive search verification
 
 - 74 fixture groups: existing checks plus title/project/path/multiword/archive matching and a temporary 501-chat SQLite fixture proving the old cutoff is removed, archived scope is correct and subagents stay excluded.
