@@ -15,13 +15,14 @@ public sealed class RamReleaseDialog : Window
         (ReleaseKind.CodexLeftover, "Codex leftovers", "Codex runtimes (node_repl and tools) that no longer belong to the Codex app."),
         (ReleaseKind.IdleExplorer, "Explorer background processes", "Extra Explorer processes without an open window. The taskbar and open folders stay."),
     ];
-    static readonly (string Label, TimeSpan Span)[] IdleChoices = [("1 hour", TimeSpan.FromHours(1)), ("6 hours", TimeSpan.FromHours(6)), ("24 hours", TimeSpan.FromHours(24))];
+    static readonly (string Label, TimeSpan Span)[] IdleChoices = [("1 h", TimeSpan.FromHours(1)), ("6 h", TimeSpan.FromHours(6)), ("24 h", TimeSpan.FromHours(24)), ("2 d", TimeSpan.FromDays(2))];
 
     private readonly StackPanel _groups = new();
     private readonly TextBlock _status = new() { Foreground = Display.Brush("#A7B8C9"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _apply = new() { Content = "Free memory", IsEnabled = false, IsDefault = true };
     private readonly Button _cancel = new() { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly ComboBox _idle = new() { Width = 110, Margin = new Thickness(8, 0, 0, 0), Foreground = Brushes.Black };
+    private readonly List<Button> _idleButtons = [];
+    private int _idleIndex = 1;
     private readonly Dictionary<ReleaseKind, CheckBox> _checks = [];
     private ReleasePlan? _plan;
     private bool _done;
@@ -40,9 +41,16 @@ public sealed class RamReleaseDialog : Window
         head.Children.Add(new TextBlock { Text = "Stops processes that can safely go. Nothing is deleted or archived; conversations stay where they are.", FontSize = 13, Foreground = Display.Brush("#A7B8C9"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 10) });
         var idleRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
         idleRow.Children.Add(new TextBlock { Text = "Claude sessions idle for at least", VerticalAlignment = VerticalAlignment.Center, Foreground = Display.Brush("#D6E0EA") });
-        foreach (var choice in IdleChoices) _idle.Items.Add(choice.Label);
-        _idle.SelectedIndex = 1; _idle.SelectionChanged += async (_, _) => { if (!_done) await PlanAsync(); };
-        idleRow.Children.Add(_idle); head.Children.Add(idleRow); root.Children.Add(head);
+        // App-styled segment buttons: the stock ComboBox inherits the global light TextBlock style and becomes unreadable.
+        for (int i = 0; i < IdleChoices.Length; i++)
+        {
+            int index = i;
+            var button = new Button { Content = IdleChoices[i].Label, Padding = new Thickness(12, 5, 12, 5), Margin = new Thickness(i == 0 ? 10 : 5, 0, 0, 0) };
+            button.Click += async (_, _) => { if (_done || index == _idleIndex) return; _idleIndex = index; UpdateIdleButtons(); await PlanAsync(); };
+            _idleButtons.Add(button); idleRow.Children.Add(button);
+        }
+        UpdateIdleButtons();
+        head.Children.Add(idleRow); root.Children.Add(head);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         DockPanel.SetDock(buttons, Dock.Bottom);
         _cancel.Click += (_, _) => Close(); _apply.Click += async (_, _) => { if (_done) Close(); else await ExecuteAsync(); };
@@ -53,7 +61,8 @@ public sealed class RamReleaseDialog : Window
         Loaded += async (_, _) => { Planned = PlanAsync(); await Planned; };
     }
 
-    private TimeSpan IdleAfter => IdleChoices[Math.Max(0, _idle.SelectedIndex)].Span;
+    private TimeSpan IdleAfter => IdleChoices[_idleIndex].Span;
+    private void UpdateIdleButtons() { for (int i = 0; i < _idleButtons.Count; i++) _idleButtons[i].Background = Display.Brush(i == _idleIndex ? "#315779" : "#202C39"); }
 
     private static ReleasePlan BuildPlan(TimeSpan idle) =>
         RamRelease.Plan(new WindowsSampler().Capture(), ClaudeSessionCatalog.Read(),
@@ -115,7 +124,7 @@ public sealed class RamReleaseDialog : Window
     {
         var selected = Selected();
         if (selected.Count == 0) return;
-        _apply.IsEnabled = false; _cancel.IsEnabled = false; _idle.IsEnabled = false;
+        _apply.IsEnabled = false; _cancel.IsEnabled = false; foreach (var b in _idleButtons) b.IsEnabled = false;
         foreach (var c in _checks.Values) c.IsEnabled = false;
         _status.Text = "Re-checking and stopping…";
         long before = MemoryStatus.AvailableBytes();

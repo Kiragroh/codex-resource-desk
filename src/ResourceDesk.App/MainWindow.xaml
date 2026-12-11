@@ -5,7 +5,7 @@
    <Grid Margin="12,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Image Source="Assets/logo.png" Width="52" Height="52" RenderOptions.BitmapScalingMode="HighQuality" ToolTip="Resource Desk · an independent tool for Codex" AutomationProperties.Name="Resource Desk logo"/>
     <StackPanel Grid.Row="1" Margin="0,36,0,0"><Button Content="▥" Click="Resources_Click" FontSize="22" Padding="4,8" ToolTip="Resources"/><TextBlock Text="DESK" FontSize="9" Foreground="#008AC9" HorizontalAlignment="Center" Margin="0,8,0,22"/><Button Content="☷" Click="Chats_Click" FontSize="22" Padding="4,8" ToolTip="Local Codex chats"/><TextBlock Text="CHATS" FontSize="9" Foreground="#8064A2" HorizontalAlignment="Center" Margin="0,8,0,22"/><Button Content="⌕" Click="Sessions_Click" FontSize="22" Padding="4,8" ToolTip="Find Claude and Codex sessions"/><TextBlock Text="SESSIONS" FontSize="9" Foreground="#D9825B" HorizontalAlignment="Center" Margin="0,8,0,0"/></StackPanel>
-    <TextBlock Grid.Row="2" Text="0.3.0" HorizontalAlignment="Center" Foreground="#697C90" FontSize="11"/>
+    <TextBlock Grid.Row="2" Text="0.3.1" HorizontalAlignment="Center" Foreground="#697C90" FontSize="11"/>
    </Grid>
   </Border>
   <Grid x:Name="ResourcesPanel" Grid.Column="1" Margin="26,18,26,14">

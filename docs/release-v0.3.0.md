@@ -13,7 +13,7 @@ assistant text is searched; tool results, reasoning, side chains and app-injecte
 
 **Free RAM…** (Desk header, Sessions header, tray menu). Shows a plan first; nothing runs without the
 button press. Groups, each can be unticked:
-- *Idle Claude sessions* (idle ≥ 6 h by default; 1 h / 24 h selectable): the session's CLI process plus
+- *Idle Claude sessions* (idle ≥ 6 h by default; 1 h / 24 h / 2 d selectable): the session's CLI process plus
   its consoles and MCP servers. The session stays in the Claude app and restarts when selected. Sessions
   with an open turn or waiting for the user are never touched; a session that runs anything other than
   consoles/MCP servers (background commands, servers) is left running.
