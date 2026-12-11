@@ -37,6 +37,17 @@ if (args.Contains("--model-probe"))
     }
     throw new Exception("No loaded local chat to verify model readback.");
 }
+if (args.Contains("--release-probe"))
+{
+    // Dry run against live data: prints the plan, terminates nothing.
+    var sessions = ClaudeSessionCatalog.Read();
+    var raw = new WindowsSampler().Capture();
+    var plan = RamRelease.Plan(raw, sessions, new ReleaseOptions(DateTime.UtcNow, TimeSpan.FromHours(6), DesktopWindows.VisibleWindowOwners(), DesktopWindows.ShellPid(), Environment.ProcessId));
+    Console.WriteLine(JsonSerializer.Serialize(new { claudeSessions = sessions.Count, transcripts = sessions.Count(s => s.TranscriptPath != ""),
+        groups = plan.Items.GroupBy(i => i.Kind).Select(g => new { kind = g.Key.ToString(), items = g.Count(), processes = g.Sum(i => i.Processes.Count), commitMiB = g.Sum(i => i.CommitBytes) >> 20, ramMiB = g.Sum(i => i.RamBytes) >> 20 }),
+        kept = plan.Kept.Select(k => System.Text.RegularExpressions.Regex.Replace(k, "^[^:]*:", "…:")).GroupBy(k => k).Select(g => g.Count() + "× " + g.Key), terminated = 0 }));
+    return;
+}
 if (args.Contains("--chat-probe")) { await ChatTests.Probe(); return; }
 if (args.Contains("--content-probe"))
 {
@@ -45,5 +56,5 @@ if (args.Contains("--content-probe"))
     Console.WriteLine(JsonSerializer.Serialize(new { result.Progress, hits = result.Hits.Select(h => h.Id), elapsedMs = timer.ElapsedMilliseconds }));
     return;
 }
-var count = ChatModelTests.Run() + CentralMonitorTests.Run() + ConfigTests.Run() + ProcessTests.Run() + ChatTests.Run() + ChatSearchTests.Run() + ChatContentSearchTests.Run() + await ChatTransportTests.Run();
+var count = SessionTests.Run() + ChatModelTests.Run() + CentralMonitorTests.Run() + ConfigTests.Run() + ProcessTests.Run() + ChatTests.Run() + ChatSearchTests.Run() + ChatContentSearchTests.Run() + await ChatTransportTests.Run();
 Console.WriteLine($"PASS: {count} safety fixture groups; no live integrations modified.");

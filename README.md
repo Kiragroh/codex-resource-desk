@@ -104,6 +104,14 @@ dotnet build src/ResourceDesk.App/ResourceDesk.App.csproj -c Release
 dotnet publish src/ResourceDesk.App/ResourceDesk.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/ResourceDesk-0.2.0-win-x64
 ```
 
+## Sessions and Free RAM (0.3.0)
+
+**Sessions** finds where a topic was discussed across local Claude Code sessions and Codex chats (title,
+folder, recap, optionally message text). **Free RAM…** stops idle Claude sessions (they reopen when selected),
+orphaned MCP helpers, Codex leftovers and windowless Explorer processes after showing the plan. Details and
+safety rules: `docs/release-v0.3.0.md`. Checks: `--sessions-check "<query>" [--message-text]` and
+`--ram-preview <png>` (plan only, never stops anything).
+
 The fixture suite covers TOML round trips, comments and quoted keys, protected entries, stale versions, backup tampering, process ancestry, PID reuse, ambiguous attribution and stop authorization. `--sample` reads the live machine without modifying integrations. App options: `--demo` for clearly labelled simulated read-only data; `--config <path>` to choose a config; `--screenshot <png>` to render the app's own window and exit; `--chats` to open the chat view. `--demo --ui-check --screenshot <png>` checks the resource view; `--chat-check --chats --screenshot <private-png>` checks the real local chat UI read-only. Screenshots of real chats may contain private content. `dotnet run --project tests/ResourceDesk.Tests -c Release -- --chat-probe` verifies a live read-only desktop connection.
 
 Feedback and reproducible bug reports are welcome. Review snapshots before posting them; never attach your raw Codex configuration or its backups.

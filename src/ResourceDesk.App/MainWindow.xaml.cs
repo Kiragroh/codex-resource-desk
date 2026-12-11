@@ -34,9 +34,20 @@ public partial class MainWindow : Window
     public bool IsMonitoringPaused => _paused;
     public bool IsActionBusy => _busy || ChatsPanel.IsSending;
     public ChatDesk Chats => ChatsPanel;
-    public void ShowChats(string? id = null) { ResourcesPanel.Visibility = Visibility.Collapsed; ChatsPanel.Visibility = Visibility.Visible; if (id != null) ChatsPanel.OpenChat(id); }
+    private void ShowPanel(FrameworkElement panel) { foreach (var p in new FrameworkElement[] { ResourcesPanel, ChatsPanel, SessionsPanel }) p.Visibility = p == panel ? Visibility.Visible : Visibility.Collapsed; }
+    public void ShowChats(string? id = null) { ShowPanel(ChatsPanel); if (id != null) ChatsPanel.OpenChat(id); }
+    public async Task ShowSessionsAsync() { ShowPanel(SessionsPanel); await SessionsPanel.EnsureLoadedAsync(); }
     private void Chats_Click(object sender, RoutedEventArgs e) => ShowChats();
-    private void Resources_Click(object sender, RoutedEventArgs e) { ResourcesPanel.Visibility = Visibility.Visible; ChatsPanel.Visibility = Visibility.Collapsed; }
+    private async void Sessions_Click(object sender, RoutedEventArgs e) => await ShowSessionsAsync();
+    private void Resources_Click(object sender, RoutedEventArgs e) => ShowPanel(ResourcesPanel);
+    private async void FreeRam_Click(object sender, RoutedEventArgs e) => await FreeRamAsync();
+    public async Task FreeRamAsync()
+    {
+        if (_demo || _busy) return;
+        var dialog = new RamReleaseDialog { Owner = IsVisible ? this : null };
+        dialog.ShowDialog();
+        if (dialog.FreedBytes > 0) { Notice($"Freed about {Display.Size(dialog.FreedBytes)} committed memory. Stopped Claude sessions restart when you select them."); if (!_paused) await RefreshAsync(); }
+    }
     public int CompletedSamples { get; private set; }
     public bool HasIntegration(string key, bool? enabled = null) => _rows.Values.Any(r => r.Key == key && (enabled == null || r.Data.Enabled == enabled));
     public string MonitoringSummary => _paused ? "Resource Desk · monitoring paused" : !_fresh ? "Resource Desk · waiting for GPUqueue monitor" :
@@ -70,8 +81,21 @@ public partial class MainWindow : Window
             }
             if (!args.Contains("--no-chat")) await ChatsPanel.StartAsync(_demo);
             if (args.Contains("--chats")) ShowChats();
+            if (args.Contains("--sessions")) await ShowSessionsAsync();
+            if (Arg(args, "--sessions-check") is { } sessionQuery) { await ShowSessionsAsync(); await SessionsPanel.CheckAsync(sessionQuery, args.Contains("--message-text")); }
             if (args.Contains("--chat-check")) { ShowChats(); await ChatsPanel.CheckLiveViewAsync(); }
             if (args.Contains("--ui-check") && _demo) { ValidateDemoView(); if (args.Contains("--chats")) await ChatsPanel.CheckDemoStatesAsync(); }
+            if (Arg(args, "--ram-preview") is { } preview)
+            {
+                // Plan-only preview for verification: renders the dialog, never presses Free.
+                var dialog = new RamReleaseDialog { Owner = this }; dialog.Show();
+                await Task.Delay(300); await dialog.Planned; await Task.Delay(300); dialog.UpdateLayout();
+                var root = (FrameworkElement)dialog.Content;
+                var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(root); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
+                using (var file = File.Create(preview)) png.Save(file);
+                dialog.Close();
+            }
             if (_screenshot != null)
             {
                 await Task.Delay(500); UpdateLayout();
@@ -83,6 +107,8 @@ public partial class MainWindow : Window
                 Close();
             }
         };
+        SessionsPanel.FreeRamRequested += async () => await FreeRamAsync();
+        SessionsPanel.ShowCodexChat += id => ShowChats(id);
         Closed += (_, _) => { _closed = true; _timer.Stop(); ChatsPanel.Dispose(); };
     }
     private static string? Arg(string[] args, string key) { var i = Array.IndexOf(args, key); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }

@@ -29,19 +29,20 @@ public static class ChatContentSearch
             {
                 string metadata = row.Title + "\n" + row.Project + "\n" + row.Cwd;
                 var missing = tokens.Where(t => !Contains(metadata, t)).ToArray();
+                var plain = missing.Where(t => t.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.')).ToArray();
                 try
                 {
-                    if (string.IsNullOrWhiteSpace(row.RolloutPath)) throw new FileNotFoundException();
-                    using var file = new FileStream(row.RolloutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-                        16384, FileOptions.SequentialScan);
-                    using var reader = new StreamReader(file);
+                    using var reader = new StreamReader(OpenHistory(row.RolloutPath));
                     foreach (string? line in Records(reader, cancellation))
                     {
                         if (line == null) { partial = true; continue; }
+                        // Cheap prefilter: a plain ASCII term absent from the raw record cannot occur in its text.
+                        if (!plain.All(t => line.Contains(t, StringComparison.OrdinalIgnoreCase))) continue;
                         try
                         {
                             using var doc = JsonDocument.Parse(line);
                             var message = VisibleMessage(doc.RootElement);
+                            if (message is { Role: "You" } m && IsInjectedContext(m.Text)) continue;
                             if (message == null || !missing.All(t => Contains(message.Value.Text, t))) continue;
                             var hit = new ChatContentHit(row.Id, message.Value.Role + " · " + Excerpt(message.Value.Text, missing));
                             hits.Add(hit); matched?.Invoke(hit);
@@ -50,13 +51,31 @@ public static class ChatContentSearch
                         catch (JsonException) { partial = true; } // In-flight or malformed record; later records can still match.
                     }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or ZstdSharp.ZstdException)
                 { unavailable++; }
             }
             if (partial) incomplete++;
             count++; progress?.Invoke(new(count, rows.Length, unavailable, incomplete));
         }
         return new(hits, new(count, rows.Length, unavailable, incomplete));
+    }
+
+    /// <summary>Opens a history read-only; Codex compresses older rollouts to &lt;name&gt;.jsonl.zst.</summary>
+    public static Stream OpenHistory(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new FileNotFoundException();
+        string actual = File.Exists(path) ? path : File.Exists(path + ".zst") ? path + ".zst" : throw new FileNotFoundException();
+        var file = new FileStream(actual, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 16384, FileOptions.SequentialScan);
+        return actual.EndsWith(".zst", StringComparison.OrdinalIgnoreCase) ? new ZstdSharp.DecompressionStream(file, leaveOpen: false) : file;
+    }
+
+    static readonly string[] InjectedPrefixes = ["# AGENTS.md", "<environment_context", "<external_codex_apps", "<in-app-browser-context", "<user_instructions",
+        "<permissions", "<INSTRUCTIONS", "<system-reminder", "<local-command", "<command-name", "<command-message", "<turn_aborted", "<user_shell_command"];
+    /// <summary>App-injected context that arrives in the user role (instructions, environment, page state) is not something the user wrote.</summary>
+    public static bool IsInjectedContext(string text)
+    {
+        var trimmed = text.TrimStart();
+        return InjectedPrefixes.Any(p => trimmed.StartsWith(p, StringComparison.Ordinal));
     }
 
     static bool Contains(string text, string token) => text.Replace('\\', '/').Contains(token.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
@@ -71,7 +90,18 @@ public static class ChatContentSearch
     static (string Role, string Text)? VisibleMessage(JsonElement root)
     {
         static string S(JsonElement e, string key) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("payload", out var p) || p.ValueKind != JsonValueKind.Object) return null;
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        // Claude Code transcript: visible user/assistant text only; no tool results, thinking, meta or side chains.
+        if (S(root, "type") is "user" or "assistant" && root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("isMeta", out var meta) && meta.ValueKind == JsonValueKind.True) return null;
+            if (root.TryGetProperty("isSidechain", out var side) && side.ValueKind == JsonValueKind.True) return null;
+            if (!m.TryGetProperty("content", out var body)) return null;
+            string text = body.ValueKind == JsonValueKind.String ? body.GetString()! : body.ValueKind == JsonValueKind.Array
+                ? string.Join('\n', body.EnumerateArray().Where(c => S(c, "type") == "text").Select(c => S(c, "text"))) : "";
+            return text.Length == 0 ? null : (S(m, "role") == "user" ? "You" : "Claude", text);
+        }
+        if (!root.TryGetProperty("payload", out var p) || p.ValueKind != JsonValueKind.Object) return null;
         if (S(root, "type") == "event_msg" && S(p, "type") is "user_message" or "agent_message")
             return (S(p, "type") == "user_message" ? "You" : "Codex", S(p, "message"));
         if (S(root, "type") != "response_item" || S(p, "type") != "message" || S(p, "role") is not ("user" or "assistant")) return null;

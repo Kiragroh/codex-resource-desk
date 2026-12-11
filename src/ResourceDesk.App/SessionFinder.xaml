@@ -1,0 +1,59 @@
+<UserControl x:Class="ResourceDesk.App.SessionFinder" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#0D1117">
+ <Grid Margin="26,20,26,16">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,18"><StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top"><Button Content="Free RAM…" Click="FreeRam_Click" Margin="0,0,8,0" ToolTip="Stop idle Claude sessions and leftover helpers. Shows the plan first."/><Button Content="Refresh" Click="Refresh_Click"/></StackPanel>
+   <StackPanel><TextBlock Text="RESOURCE DESK / SESSIONS" Foreground="#D9825B" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Where did I talk about that?" FontSize="27" FontWeight="SemiBold" Margin="0,7,0,4"/><TextBlock x:Name="Subtitle" Text="Claude and Codex conversations in one list. Most recent first." Foreground="#97A7B9"/></StackPanel></DockPanel>
+  <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <StackPanel Margin="0,0,0,10">
+     <DockPanel><Button DockPanel.Dock="Right" Content="×" Click="ClearSearch_Click" Padding="10,5" Margin="5,0,0,0" ToolTip="Clear search" AutomationProperties.Name="Clear search"/>
+      <Grid><TextBox x:Name="Search" TextChanged="Search_Changed" ToolTip="Title, folder, summary or project. All words must match." AutomationProperties.Name="Search sessions"/>
+       <TextBlock Text="Title, folder, summary…" Foreground="#697C90" Margin="12,8" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text.Length, ElementName=Search}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+      </Grid></DockPanel>
+     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+      <Button x:Name="AllSource" Content="All" Tag="All" Click="Source_Click" Padding="12,6" Margin="0,0,5,0"/>
+      <Button x:Name="ClaudeSource" Content="Claude" Tag="Claude" Click="Source_Click" Padding="12,6" Margin="0,0,5,0"/>
+      <Button x:Name="CodexSource" Content="Codex" Tag="Codex" Click="Source_Click" Padding="12,6"/>
+     </StackPanel>
+     <WrapPanel><CheckBox x:Name="IncludeArchived" Content="Include archived" Checked="Scope_Changed" Unchecked="Scope_Changed" Margin="0,10,16,4"/>
+      <CheckBox x:Name="SearchText" Content="Search message text" Checked="Scope_Changed" Unchecked="Scope_Changed" Margin="0,10,0,4" ToolTip="Reads local histories on demand: visible messages only, no tool output or reasoning. Nothing is indexed or stored."/></WrapPanel>
+     <DockPanel x:Name="ContentPanel" Visibility="Collapsed" Margin="0,4,0,0"><Button DockPanel.Dock="Right" Content="Stop" Click="StopSearch_Click" Padding="8,3" Margin="6,0,0,0"/><TextBlock x:Name="ContentStatus" Foreground="#80CCEE" FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center"/></DockPanel>
+     <TextBlock x:Name="ResultCount" Foreground="#879BAF" FontSize="10" Margin="0,6,0,0"/>
+    </StackPanel>
+    <ListBox x:Name="List" Grid.Row="1" Background="#0D1117" BorderThickness="0" Foreground="#F0F4F8" SelectionChanged="List_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,7"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Row" Background="#151C24" BorderBrush="#293441" BorderThickness="1" CornerRadius="10"><ContentPresenter/></Border><ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="#64798E"/></Trigger>
+      <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#142E42"/><Setter TargetName="Row" Property="BorderBrush" Value="#008AC9"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="BorderBrush" Value="White"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate><DataTemplate><Grid Margin="12,10"><Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Background="{Binding SourceBrush}" CornerRadius="5" Padding="0,3" VerticalAlignment="Top" Margin="0,1,10,0"><TextBlock Text="{Binding SourceLabel}" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="#FFFFFF"/></Border>
+      <StackPanel Grid.Column="1"><TextBlock Text="{Binding Title}" TextWrapping="Wrap" MaxHeight="40" FontWeight="SemiBold" FontSize="13"/>
+       <TextBlock Text="{Binding FolderLabel}" ToolTip="{Binding Folder}" Foreground="#879BAF" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,5,0,0"/>
+       <TextBlock Text="{Binding Excerpt}" Foreground="#C5AFE0" FontSize="11" TextWrapping="Wrap" MaxHeight="46" Margin="0,5,0,0" Visibility="{Binding ExcerptVisibility}"/>
+       <DockPanel Margin="0,5,0,0"><TextBlock Text="{Binding When}" DockPanel.Dock="Right" Foreground="#879BAF" FontSize="10"/><TextBlock Text="{Binding Badge}" Foreground="#97A7B9" FontSize="10"/></DockPanel>
+      </StackPanel></Grid></DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock x:Name="Empty" Grid.Row="1" TextWrapping="Wrap" Foreground="#97A7B9" Margin="10,15" Visibility="Collapsed" IsHitTestVisible="False"/>
+   </Grid>
+   <Border Grid.Column="2" Background="#121A23" CornerRadius="12" BorderBrush="#2A3441" BorderThickness="1" Padding="18"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel>
+     <TextBlock x:Name="DetailSource" Style="{StaticResource Caption}" Text="SESSION"/>
+     <TextBlock x:Name="DetailTitle" Text="Choose a conversation" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,0"/>
+     <TextBlock x:Name="DetailMeta" Foreground="#97A7B9" Margin="0,8,0,0" TextWrapping="Wrap"/>
+     <TextBox x:Name="DetailFolder" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#80CCEE" Padding="0" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" ToolTip="Recorded working folder"/>
+     <TextBlock x:Name="DetailParent" Foreground="#B49DD2" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto"><StackPanel>
+     <TextBlock x:Name="SummaryCaption" Style="{StaticResource Caption}" Text="LAST SUMMARY"/>
+     <TextBox x:Name="DetailSummary" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent" Foreground="#D6E0EA" Padding="0" Margin="0,6,0,0" FontSize="13"/>
+     <TextBlock x:Name="DetailExcerpt" Foreground="#C5AFE0" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"/>
+    </StackPanel></ScrollViewer>
+    <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+     <Button x:Name="OpenButton" Content="Open ↗" Click="Open_Click" IsEnabled="False" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
+     <Button x:Name="ChatsButton" Content="Show in Codex chats" Click="Chats_Click" Visibility="Collapsed" Margin="0,0,8,0"/>
+     <Button x:Name="FolderButton" Content="Open folder" Click="Folder_Click" IsEnabled="False" Margin="0,0,8,0"/>
+     <Button x:Name="CopyButton" Content="Copy link" Click="Copy_Click" IsEnabled="False"/>
+    </WrapPanel>
+   </Grid></Border>
+  </Grid>
+ </Grid>
+</UserControl>

@@ -34,6 +34,8 @@ internal sealed class TrayHost : IDisposable
         _menu.Items.Add(new Forms.ToolStripSeparator());
         _menu.Items.Add("Open Resource Desk", null, (_, _) => Dispatch(Open));
         _menu.Items.Add("Open chats", null, (_, _) => Dispatch(() => { Open(); _window.ShowChats(); }));
+        _menu.Items.Add("Find sessions (Claude + Codex)", null, (_, _) => Dispatch(async () => { Open(); await _window.ShowSessionsAsync(); }));
+        _menu.Items.Add("Free RAM…", null, (_, _) => Dispatch(async () => { Open(); await _window.FreeRamAsync(); }));
         _menu.Items.Add("Refresh now", null, (_, _) => Dispatch(async () => await _window.RefreshMonitoringAsync()));
         _pause.Click += (_, _) => Dispatch(async () => await _window.ToggleMonitoringAsync());
         _menu.Items.Add(_pause);
