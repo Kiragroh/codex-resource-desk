@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim _gate = new(1);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private readonly List<double> _history = [];
+    private DateTime? _lastHistoryCapture;
     private readonly Dictionary<string, ComponentRow> _rows = [];
     private ConfigSnapshot? _config;
     private ResourceSnapshot? _snapshot;
@@ -38,13 +39,13 @@ public partial class MainWindow : Window
     private void Resources_Click(object sender, RoutedEventArgs e) { ResourcesPanel.Visibility = Visibility.Visible; ChatsPanel.Visibility = Visibility.Collapsed; }
     public int CompletedSamples { get; private set; }
     public bool HasIntegration(string key, bool? enabled = null) => _rows.Values.Any(r => r.Key == key && (enabled == null || r.Data.Enabled == enabled));
-    public string MonitoringSummary => !_fresh ? "Resource Desk · stale / waiting for data" :
+    public string MonitoringSummary => _paused ? "Resource Desk · monitoring paused" : !_fresh ? "Resource Desk · waiting for GPUqueue monitor" :
         $"Resource Desk · {(_paused ? "paused" : "live")} · {_vm.CodexRam} · {_vm.ProcessCount} processes";
     public Task RefreshMonitoringAsync() => RefreshAsync();
     public async Task ToggleMonitoringAsync()
     {
         _paused = !_paused; PauseButton.Content = _paused ? "Resume" : "Pause";
-        LiveLabel.Text = !_fresh ? "! STALE / ERROR" : _paused ? "Ⅱ PAUSED" : _demo ? "● DEMO DATA" : "● LIVE · 5s";
+        LiveLabel.Text = _paused ? "Ⅱ PAUSED" : !_fresh ? "! WAITING FOR GPUQUEUE" : _demo ? "● DEMO DATA" : "● GPUQUEUE · 15s";
         MonitoringChanged?.Invoke();
         if (!_paused) await RefreshAsync();
     }
@@ -54,12 +55,19 @@ public partial class MainWindow : Window
         InitializeComponent(); DataContext = _vm;
         _configPath = Arg(args, "--config") ?? ConfigStore.DefaultPath;
         _demo = args.Contains("--demo");
+        _paused = args.Contains("--paused") && !_demo;
+        if (_paused) { PauseButton.Content = "Resume"; LiveLabel.Text = "Ⅱ PAUSED"; Notice("Monitoring is paused. GPUqueue is the single resource data source."); }
         _screenshot = Arg(args, "--screenshot");
         if (_demo) { Title += " · DEMO"; Notice("DEMO · Simulated sample data. All controls are read-only."); }
         _timer.Tick += async (_, _) => { if (!_paused) await RefreshAsync(); };
         Loaded += async (_, _) =>
         {
-            await RefreshAsync(); _timer.Start();
+            if (!_paused) await RefreshAsync(); _timer.Start();
+            if (args.Contains("--paused-check"))
+            {
+                if (!_paused || CompletedSamples != 0 || LiveLabel.Text != "Ⅱ PAUSED") throw new InvalidOperationException("Paused startup initiated monitoring.");
+                Console.WriteLine("PASS: paused startup made no resource requests.");
+            }
             if (!args.Contains("--no-chat")) await ChatsPanel.StartAsync(_demo);
             if (args.Contains("--chats")) ShowChats();
             if (args.Contains("--chat-check")) { ShowChats(); await ChatsPanel.CheckLiveViewAsync(); }
@@ -121,12 +129,13 @@ public partial class MainWindow : Window
             ApplySnapshot();
             var warnings = _config.Warnings.Concat(_snapshot.Raw.Warnings).ToArray();
             if (warnings.Length > 0) Notice(string.Join("  ", warnings.Take(3)));
-            LiveLabel.Text = _demo ? "● DEMO DATA" : _paused ? "Ⅱ PAUSED" : "● LIVE · 5s";
+            LiveLabel.Text = _demo ? "● DEMO DATA" : _paused ? "Ⅱ PAUSED" : "● GPUQUEUE · 15s";
+            if (warnings.Length == 0 && !_demo) Notice("Shared GPUqueue snapshot · collected every 15 seconds · no separate WMI polling.");
         }
         catch (Exception ex)
         {
             _fresh = false;
-            LiveLabel.Text = "! STALE / ERROR";
+            LiveLabel.Text = ex is CentralMonitorUnavailableException ? "! WAITING FOR GPUQUEUE" : "! STALE / ERROR";
             _config = null; _vm.CanStopSelected = false;
             foreach (var row in _rows.Values) row.Update(row.Data, _snapshot?.CodexRamBytes ?? 0, true);
             _vm.Changed(); Notice(SafeError(ex), true);
@@ -135,6 +144,7 @@ public partial class MainWindow : Window
     }
     private static string SafeError(Exception ex) => ex switch
     {
+        CentralMonitorUnavailableException => "GPUqueue's central monitor is paused, unavailable or stale. Start/resume it in GPUqueue when ready. Resource Desk makes no fallback system queries; process controls are disabled until fresh data arrives.",
         FileNotFoundException => "No Codex config was found. Use Settings to select your config.toml. No changes were made.",
         UnauthorizedAccessException => "Access was denied. Resource Desk does not request elevation or change permissions.",
         ConfigurationConflictException => "An external config edit raced this switch. Its contents were preserved in an adjacent .resourcedesk.*.bak file. Check that backup and reconcile config.toml before switching again.",
@@ -154,7 +164,8 @@ public partial class MainWindow : Window
         _vm.ProcessCount = _snapshot.CodexProcesses.Count.ToString("N0");
         _vm.RunningTools = _snapshot.Components.Count(c => c.ServerKeys.Count > 0 && c.Count > 0) + " integrations with live processes";
         _vm.DisabledTools = _snapshot.Components.Count(c => c.ServerKeys.Count > 0 && c.Enabled == false) + " integrations disabled in config";
-        _history.Add(_snapshot.CodexRamBytes); if (_history.Count > 36) _history.RemoveAt(0);
+        if (_lastHistoryCapture != _snapshot.Raw.CapturedUtc) { _history.Add(_snapshot.CodexRamBytes); _lastHistoryCapture = _snapshot.Raw.CapturedUtc; }
+        if (_history.Count > 36) _history.RemoveAt(0);
         var max = Math.Max(1, _history.Max());
         _vm.HistoryPoints = new PointCollection(_history.Select((n, i) => new Point(i * 270d / 35, 21 - n / max * 18)));
         var self = Process.GetCurrentProcess();

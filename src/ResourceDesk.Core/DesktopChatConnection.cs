@@ -57,6 +57,30 @@ public sealed class DesktopChatConnection : IDisposable
         return r["handledByClientId"]?.GetValue<string>() ?? throw new IOException("Chat has no desktop owner.");
     }
     public Task FollowAsync(string threadId, string owner, bool following) => WriteAsync(new { type = "broadcast", method = "thread-stream-following-changed", sourceClientId = _clientId, version = 1, targetClientIds = new[] { owner }, @params = new { hostId = "local", conversationId = threadId, following } });
+    public async Task<ChatModelSettings> ReadModelSettingsAsync(string threadId, string owner)
+    {
+        ValidateId(threadId);
+        var response = await RequestAsync("thread-follower-read-model-settings", new { conversationId = threadId }, 1, owner);
+        var settings = response["result"]?["settings"];
+        string model = settings?["model"]?.ToString() ?? "";
+        if (!ChatModels.ValidModel(model)) throw new IOException("Chat model settings are unavailable.");
+        return new(model, settings?["reasoningEffort"]?.GetValue<string>(), settings?["modelProvider"]?.GetValue<string>());
+    }
+    // Explicit Apply click only. Conditional update preserves concurrent edits and never changes active-turn permissions.
+    public async Task<ChatModelSettings> UpdateModelSettingsAsync(string threadId, string owner, ChatModelSettings expected, string model, string effort)
+    {
+        ValidateId(threadId); ChatModels.Validate(model, effort);
+        if (expected.Provider is not (null or "openai")) throw new IOException("Change this provider's model in Codex.");
+        var response = await RequestAsync("thread-follower-update-thread-settings", new
+        {
+            conversationId = threadId, threadSettings = new { model, effort },
+            condition = new { ifModelEquals = expected.Model, ifEffortEquals = expected.Effort }
+        }, 2, owner);
+        if (response["result"]?["applied"]?.GetValue<bool>() != true) throw new IOException("Chat settings changed. Reload before applying.");
+        var actual = await ReadModelSettingsAsync(threadId, owner);
+        if (actual.Model != model || actual.Effort != effort) throw new IOException("Model change could not be confirmed. Reload or check Codex.");
+        return actual;
+    }
     // Explicit user click only. Never retry after timeout: the desktop may already have accepted the message.
     public async Task<JsonObject> SendAsync(string threadId, string owner, string text, string messageId)
     {

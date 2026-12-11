@@ -41,6 +41,10 @@ public sealed class ProcessController
                 var bound = live! with { StartedUtc = DateTime.FromFileTimeUtc(creation), ExecutablePath = path.ToString() };
                 if (!ProcessAttribution.SameIdentity(expected, bound))
                 { failures.Add($"PID {expected.Id}: process identity changed before stop; left running."); continue; }
+                // Cached telemetry is not sufficient authority to terminate. Revalidate the
+                // selected ancestry with native handles only on this explicit user action.
+                if (!ValidateAncestry(current, live!, IsStillAlive))
+                { failures.Add($"PID {expected.Id}: live ancestry could not be verified; left running."); continue; }
                 // Terminate only this exact, identity-checked kernel handle. Never recurse by PID.
                 if (!TerminateProcess(handle, 1))
                 {
@@ -63,6 +67,31 @@ public sealed class ProcessController
         => authorized != null && requested.CanControl && authorized.CanControl && authorized.ServerKeys.Count > 0 &&
            requested.Key == authorized.Key && requested.ServerKeys.Order().SequenceEqual(authorized.ServerKeys.Order()) &&
            ProcessAttribution.SameIdentity(expected, current) && authorized.Processes.Any(p => ProcessAttribution.SameIdentity(expected, p));
+
+    public static bool ValidateAncestry(ProcessSnapshot snapshot, ProcessInfo process, Func<ProcessInfo, bool> verify)
+    {
+        var map = snapshot.Processes.ToDictionary(p => p.Id);
+        var seen = new HashSet<int>();
+        while (seen.Add(process.Id))
+        {
+            if (!verify(process)) return false;
+            if (ProcessAttribution.IsCodexRoot(process)) return true;
+            if (!map.TryGetValue(process.ParentId, out var parent) || !ProcessAttribution.ValidParent(process, parent)) return false;
+            process = parent;
+        }
+        return false;
+    }
+
+    private static bool IsStillAlive(ProcessInfo expected)
+    {
+        using var handle = OpenProcess(0x1000 | 0x00100000, false, expected.Id);
+        if (handle.IsInvalid || WaitForSingleObject(handle, 0) != 258 ||
+            !GetProcessTimes(handle, out long creation, out _, out _, out _)) return false;
+        var path = new StringBuilder(32768); int size = path.Capacity;
+        if (!QueryFullProcessImageName(handle, 0, path, ref size)) return false;
+        return ProcessAttribution.SameIdentity(expected, expected with
+            { StartedUtc = DateTime.FromFileTimeUtc(creation), ExecutablePath = path.ToString() });
+    }
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int id);

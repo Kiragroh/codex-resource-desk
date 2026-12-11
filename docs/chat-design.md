@@ -53,3 +53,28 @@ Archived chats are excluded from stream subscriptions and all Send/Queue/Steer a
 Read rollout_path from the same read-only catalog. An explicit toggle plus a nonempty query starts a debounced, cancellable worker. A semaphore allows only one scan at a time, and a generation check rejects stale results/progress. Matches appear incrementally and Stop retains results found so far. Periodic catalog refresh does not rescan histories; the Refresh chats button does. Archive scope applies before opening files. Metadata hits need no history read.
 
 Stream JSONL with 16 KiB buffers and a two-million-character record cap. Search user_message/agent_message events and user/assistant response messages with final/commentary/no channel, excluding analysis, tool results and system/developer messages. Terms may span metadata plus one visible message. Store only one 260-character excerpt per hit, with no disk index. Missing files and oversized/malformed records produce coverage counts; these are not silently treated as complete no-match results. Files are opened read-only with sharing for active Codex writers.
+
+
+## Per-chat model controls (0.2.7)
+
+The installed desktop 26.1013.3656.0 exposes follower model reads (version 1)
+and next-turn settings updates (version 2). Apply sends only `model` and `effort`
+in `threadSettings`, with `ifModelEquals` and `ifEffortEquals` preconditions.
+It sends no activeTurnId, permission, collaboration mode, service tier or global
+configuration override. The desktop merges these fields into existing settings,
+including its collaboration-mode model. A successful update requires both
+`applied: true` and a matching readback. An unconfirmed mutation blocks local
+sends until settings are reloaded. Existing message/steer transport is unchanged.
+
+A bounded local models_cache.json read supplies visible models and supported
+reasoning levels. The catalog must be at most 24 hours old. It is read on chat
+selection, explicit Reload and Apply, not on render ticks. No extra app-server,
+model request, CLI subprocess, telemetry or persistent local preferences are
+introduced. Selection changes invalidate late reads; an in-flight Apply targets
+its captured chat and suspends sends/outbox draining. Queued chats must have the
+queued message removed before model changes; archived chats cannot mutate.
+
+Validation uses fake IPC mutations plus real read-only model/settings discovery.
+No live chat model is changed and no prompt is submitted by development checks.
+The first user Apply is the real write acceptance test. Internal desktop protocol
+compatibility remains experimental.

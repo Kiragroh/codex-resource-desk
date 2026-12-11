@@ -1,0 +1,162 @@
+{
+  "core_sha256": "9fc1ffd45e4fe49b11f95848fbdc291f5c3eb99e508546053eb754884ddbe9aa",
+  "source": [
+    {
+      "sha256": "6a4ffc54a93162c8fa637e294603b67686707366bcd09e09c42b165518036b50",
+      "path": "src\\ResourceDesk.App\\app.manifest"
+    },
+    {
+      "sha256": "96a27ff611812f56e1ede38d631d860408fb9b68e2de5c5b8b324ae61903fb90",
+      "path": "src\\ResourceDesk.App\\App.xaml"
+    },
+    {
+      "sha256": "b047f12762b7911199959e2d433f644cc4255d1744bb22a0e06edab4ce0324f6",
+      "path": "src\\ResourceDesk.App\\App.xaml.cs"
+    },
+    {
+      "sha256": "511087233c50ea229d72d54be1163435ead590db2bf7e98d721371adf3d005a6",
+      "path": "src\\ResourceDesk.App\\ChatDesk.xaml"
+    },
+    {
+      "sha256": "64718637bc3a4fc209e2256412d4559765c37f91b9a4059938f609e4fc867cd7",
+      "path": "src\\ResourceDesk.App\\ChatDesk.xaml.cs"
+    },
+    {
+      "sha256": "a93647171275e1f64cc4b452e1a58f615e3f791d52d62aac74f98fa178914e58",
+      "path": "src\\ResourceDesk.App\\ChatStatusIcon.cs"
+    },
+    {
+      "sha256": "fc53dbaf4acb40a25d6fe89efcde40f2e8aa8c612c765da178f4a08b05152eb3",
+      "path": "src\\ResourceDesk.App\\DemoData.cs"
+    },
+    {
+      "sha256": "40e72dc8a81507fedbdc882cd936360d8a1dfd6ade4a54091b8cba398db93e2f",
+      "path": "src\\ResourceDesk.App\\Dialogs.cs"
+    },
+    {
+      "sha256": "0b9045cc03147bfedf6a5fb93933953f8e1d804583bb2c650cc90d6b79b9538f",
+      "path": "src\\ResourceDesk.App\\MainWindow.xaml"
+    },
+    {
+      "sha256": "2e234e58644d0f4726d028d08c0f3806a4ada66b445e7751416e2de5a170d22b",
+      "path": "src\\ResourceDesk.App\\MainWindow.xaml.cs"
+    },
+    {
+      "sha256": "f322f17b404a2bc548e7b716f2149f2590042de7a4c0b6a212d4b9f8913f0217",
+      "path": "src\\ResourceDesk.App\\ResourceDesk.App.csproj"
+    },
+    {
+      "sha256": "1ec995fd1d1e3ebb2cd22192fb849716bca7320afe2cfd5e5f20b2ac975ca3ee",
+      "path": "src\\ResourceDesk.App\\TrayBadge.cs"
+    },
+    {
+      "sha256": "591c86414b3ee9de21beebb7728d975a77797ffe7de3593c1745f635505904fb",
+      "path": "src\\ResourceDesk.App\\TrayChecks.cs"
+    },
+    {
+      "sha256": "bb4eb5020955e5be1b257293eaeef0b9f9c0bc9f7d7863a0d6a546ccd5d795d8",
+      "path": "src\\ResourceDesk.App\\TrayHost.cs"
+    },
+    {
+      "sha256": "282604422e60713e6207a198de393c95eee11c162245a9ee8b20191dd2712a5a",
+      "path": "src\\ResourceDesk.App\\ViewModels.cs"
+    },
+    {
+      "sha256": "de480bb45f646da370e656f4bfb5b16245ac060544cc324c4f64f85d55d3ced1",
+      "path": "src\\ResourceDesk.Core\\AssemblyInfo.cs"
+    },
+    {
+      "sha256": "49ac9630722190ce017cd322b7bf71d3581ec1bdedcd400244ae827555a0eeae",
+      "path": "src\\ResourceDesk.Core\\ChatActivityTracker.cs"
+    },
+    {
+      "sha256": "6fe4f3007e2c1431e541c134910d06d30d5a531ad52b7c2e54d3ceef14155bb1",
+      "path": "src\\ResourceDesk.Core\\ChatCatalog.cs"
+    },
+    {
+      "sha256": "141e52e853a3f144d40b76f49db352c505914128b95191859974ecc3a055370b",
+      "path": "src\\ResourceDesk.Core\\ChatContentSearch.cs"
+    },
+    {
+      "sha256": "b1c52617b90d54c3c92c1e8bcaa26ecce0a75da650a966031b8f91d2a554d188",
+      "path": "src\\ResourceDesk.Core\\ChatOutbox.cs"
+    },
+    {
+      "sha256": "035f4e7a6a6b231a47fc531a1272f88079d66ac10550f1c197c3a55418ecfe9c",
+      "path": "src\\ResourceDesk.Core\\ChatSearch.cs"
+    },
+    {
+      "sha256": "50f266a1fb6640f35184f394ca841231ccffc7042601a16bf4203777b6438a58",
+      "path": "src\\ResourceDesk.Core\\ChatState.cs"
+    },
+    {
+      "sha256": "06fad8f3dc980fee8dd0377e207281760da44c6b0f650e3121d9d33363e1ff57",
+      "path": "src\\ResourceDesk.Core\\ConfigStore.cs"
+    },
+    {
+      "sha256": "ec0af7cc9a18a7b29a34b75c394907eec8e8b09c84df91bc39c8377df5d0738b",
+      "path": "src\\ResourceDesk.Core\\DesktopChatConnection.cs"
+    },
+    {
+      "sha256": "f71d6d18c3b423b3e577e31da57f1f3b30da0b1085f3737f81aca3c92f5edeb1",
+      "path": "src\\ResourceDesk.Core\\Models.cs"
+    },
+    {
+      "sha256": "36d036a6eb17e6a413a6698fd992963c6105a69dfea0c1a9fe2fb0b38d48b17a",
+      "path": "src\\ResourceDesk.Core\\ProcessAttribution.cs"
+    },
+    {
+      "sha256": "06a9f4ec9367cd774bbf2660ba0c4f983ef3abbcbc766a40ba5d9cc78863e8fd",
+      "path": "src\\ResourceDesk.Core\\ProcessController.cs"
+    },
+    {
+      "sha256": "e985f61666c1294351c02b79d7fcd3b108cb06d43adfad4d187d93229433d80d",
+      "path": "src\\ResourceDesk.Core\\ResourceDesk.Core.csproj"
+    },
+    {
+      "sha256": "0b6acd72180c04172d6c1b118de1842e1a382b98ef9edaab6e5a48f118c56b17",
+      "path": "src\\ResourceDesk.Core\\WindowsSampler.cs"
+    },
+    {
+      "sha256": "44a62b299596890654be410eabf5ac9f27faf8bc3c4f1c4ba64fa814bbcb4a54",
+      "path": "tests\\ResourceDesk.Tests\\CentralMonitorTests.cs"
+    },
+    {
+      "sha256": "c40898c5169cf0c7abf888a65baaac566e9733c64181265e36ab0155ae753c71",
+      "path": "tests\\ResourceDesk.Tests\\ChatContentSearchTests.cs"
+    },
+    {
+      "sha256": "dfe44bada3e9ed00baca13cd73beb7afe03f25d953cb4ccf12db2912ef5c314d",
+      "path": "tests\\ResourceDesk.Tests\\ChatSearchTests.cs"
+    },
+    {
+      "sha256": "9bc06ab561b9a35edd90f109fcf9074bb9cecf4bbccc12600d47167ed66000c2",
+      "path": "tests\\ResourceDesk.Tests\\ChatTests.cs"
+    },
+    {
+      "sha256": "1b3570a7a2ec79d4f23ccc38b50e5b2372f366fcf798d59d8261ba457d8d9415",
+      "path": "tests\\ResourceDesk.Tests\\ChatTransportTests.cs"
+    },
+    {
+      "sha256": "d10e6439d53801d8dfa259c4c20a28c5aae9cd5f99bb9109505b549cde4fb53f",
+      "path": "tests\\ResourceDesk.Tests\\ConfigTests.cs"
+    },
+    {
+      "sha256": "cbbbef1024a9c6018d7384edf9498e582801fdddca62c90419b06af490fb5ee4",
+      "path": "tests\\ResourceDesk.Tests\\ProcessTests.cs"
+    },
+    {
+      "sha256": "454c6b2778d755e3105ee1e8fced5c9ba09a8f5cdb738a133ead07fe26ff4c57",
+      "path": "tests\\ResourceDesk.Tests\\Program.cs"
+    },
+    {
+      "sha256": "78d9375f3781da8797f498a1583934ffb303e5395b870955092a0011161af637",
+      "path": "tests\\ResourceDesk.Tests\\ResourceDesk.Tests.csproj"
+    }
+  ],
+  "command": "dotnet publish src/ResourceDesk.App/ResourceDesk.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false",
+  "version": "0.2.6",
+  "built": "2026-10-26T08:56:41.7399076+01:00",
+  "verification": "docs/release-v0.2.6.md",
+  "exe_sha256": "8079d1bfea3c025876efaf844b85099289ec8d0b9e8208687b6a808577930fa8"
+}

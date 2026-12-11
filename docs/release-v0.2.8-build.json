@@ -1,0 +1,13 @@
+{
+  "installed_sha256": "98065B30F6D8AD5F93FF413181014775FD9E9E16CAA4BE289CA3E60A33E3522A",
+  "model_mutation_during_checks": false,
+  "resource_monitoring": "paused",
+  "version": "0.2.8",
+  "verified_installed_files": 482,
+  "live_pid": 572564,
+  "package": "artifacts/ResourceDesk-0.2.8-final-win-x64.zip",
+  "verified_at": "2026-10-26T20:22:14.0648249+01:00",
+  "restarted": true,
+  "native_ui_checks": 32,
+  "fixture_groups": 119
+}

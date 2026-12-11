@@ -4,7 +4,7 @@
 
 A native Windows companion for Codex resources and local chats: see memory use, control configured MCP integrations, and keep conversations organized by recent activity and project.
 
-**0.2.5 — local chat test build (not yet published as a release).** Independent software; not affiliated with OpenAI. No telemetry, background service, browser server, administrator prompt or automatic startup entry.
+**0.2.8 — click the model name to switch (local preview).** Independent software; not affiliated with OpenAI. No remote telemetry, added background service, browser server, administrator prompt or automatic startup entry. Resource monitoring now requires the updated GPUqueue Monitor on this Windows account.
 
 [Download the published resource-monitor preview (v0.1.2)](https://github.com/Kiragroh/codex-resource-desk/releases/tag/v0.1.2) · [Report an issue](https://github.com/Kiragroh/codex-resource-desk/issues) · [MIT license](LICENSE)
 
@@ -18,7 +18,7 @@ Extract the entire Windows x64 ZIP into a folder, then open **ResourceDesk.exe**
 
 Double-click the tray icon or choose **Open Resource Desk** to restore the window. The menu also offers **Refresh now** and **Pause/Resume monitoring**; hover to see the current Codex memory/process summary and live/paused/stale state. Windows may place the icon under its hidden-icons arrow. Reopening the app activates the existing instance for your Windows user/session. If it is already running, select a different config in Settings.
 
-Start with `--tray` to keep the window hidden initially, or `--no-tray` for exit-on-close behavior. Neither option adds Windows autostart. Monitoring is entirely local and does not call an AI model. Only an explicit chat Send requests agent work through Codex.
+Start with `--tray` to keep the window hidden initially, `--paused` to start without resource requests, or `--no-tray` for exit-on-close behavior. These options add no Windows autostart. Monitoring is entirely local and does not call an AI model. Only an explicit chat Send requests agent work through Codex.
 
 ## Local chats (experimental preview)
 
@@ -29,6 +29,8 @@ Keep the official Codex app running. A dormant chat must be opened there once be
 While a chat is working, **Queue** waits until it is ready and **Steer now** sends a correction into the current work. `Ctrl+Enter` queues during work; `Ctrl+Shift+Enter` steers. There is one waiting message per chat, shown above the composer with a **Remove** button. Removing returns it to an empty composer. Keep Resource Desk running: this outbox is local to the app session, not Codex's persistent queue. It pauses on connection/state/owner changes and never retries uncertain delivery. Exit warns before discarding queued messages. Queued sending and steering have fake-transport coverage; their first real use remains a user acceptance test.
 
 **Activity at a glance:** working chats have a blue spinning ring; unseen finishes have a purple card, checkmark and **NEW** label. Ready chats are quiet, while requests for input have an attention icon. Recent-activity ordering stays unchanged. Windows' animation preference is respected, and hidden indicators stop animating.
+
+**Change the model:** click the current **model name** or **Thinking** chip at the top of the chat. Its dropdown opens directly. Choose a model/thinking level and **Apply to chat**. Close discards unapplied changes. Resource Desk changes only this chat's model/effort for the next turn and verifies the saved values with Codex. Current work and **Steer now** retain the active model. The choices come from Codex's local model catalog (at most 24 hours old), with supported thinking levels for each model. Use **Reload** to discard unapplied choices and reread settings. If the catalog is unavailable, refresh model choices in Codex first. Archived chats and other providers are read-only. Remove a queued message before changing that chat's model, then queue it again. Settings conflicts and unconfirmed updates require Reload; there are no automatic retries or global configuration writes.
 
 The selected chat shows its model, thinking effort and reported **Turbo / Fast** setting, with an elapsed timer while working. Hover over the chips for the source and limitations: turn settings take precedence over chat settings; missing or stale values stay unknown. This is the requested mode, not measured tokens per second or a guarantee of actual service tier. A live activity panel displays the current work type and the latest published thinking summary or progress update. Raw internal reasoning and command/tool output are not displayed. An unseen finish is cleared only when its fresh conversation is actually visible in the active window.
 
@@ -42,7 +44,9 @@ The search covers the complete local chat catalog, without the previous 500-entr
 
 ## Automatic discovery
 
-Every five seconds, Resource Desk rereads both the selected `config.toml` and the process inventory, even while its window is hidden. Newly added global MCP entries appear automatically, disabled entries remain visible, and removed entries disappear. A search or the Running/Disabled filter can hide entries; choose **All** and clear Search to see them. **Pause** suspends automatic refresh. Project-level overrides and plugin-managed entries outside that config are not comprehensively discovered. No automatic configuration change or process termination runs in the background.
+Every five seconds, Resource Desk rereads the selected `config.toml` and GPUqueue's cached process snapshot, even while its window is hidden. GPUqueue performs the actual native Windows collection once every 15 seconds for both applications. Resource Desk no longer uses WMI or a separate process/memory inventory. Newly added global MCP entries appear automatically, disabled entries remain visible, and removed entries disappear. A search or the Running/Disabled filter can hide entries; choose **All** and clear Search to see them. **Pause** suspends automatic refresh. Project-level overrides and plugin-managed entries outside that config are not comprehensively discovered. No automatic configuration change or process termination runs in the background.
+
+The fixed `127.0.0.1:11437/v1/resource-snapshot` endpoint requires the current account's GPUqueue control token. Command lines and executable paths are transferred only through this authenticated endpoint, kept in memory, and excluded from public monitoring/history. Snapshots older than 45 seconds are refused. When GPUqueue is paused or unavailable, the UI says **Waiting for GPUqueue** and disables process controls; no fallback polling or automatic service start occurs. The initial identity cache warms in bounded batches, with incomplete attribution labelled. Unreadable identities are retried at most every five minutes. Configuration and chat features retain their existing local behavior.
 
 The English interface uses blue `#008AC9` with purple `#8064A2` accents. It opens in read-only monitoring mode: configuration edits and process termination require your explicit interaction.
 
@@ -62,7 +66,7 @@ Disabled integrations remain listed, including Hostinger. Configured Hostinger e
 - **Committed:** private committed bytes, which can include paged-out memory. Do not add this number to resident RAM.
 - **Processes:** verified Codex roots and descendants, assigned to exactly one group. The inspector shows PID, age and private RAM.
 - **Breakdown:** hover for RAM and count; click a segment or legend entry to select its group.
-- **Pause:** freezes automatic five-second refresh, not Codex or any integration. Refresh samples manually.
+- **Pause:** freezes automatic five-second reads, not Codex or any integration. Refresh reads the central cache; it does not trigger a system scan.
 
 Configured integrations appear first, then protected/shared helpers. Many processes can be legitimate: independent Codex sessions may each have their own MCP connection, runtime, proxy or browser. Multiplicity alone does not prove a memory leak or that a project is unused.
 
@@ -74,7 +78,7 @@ Every switch preserves comments and unrelated settings, validates TOML and seman
 
 Writes by cooperating Resource Desk instances are serialized. External atomic writers cannot be locked out completely: if one races replacement, its displaced bytes are retained in the backup and a conflict is reported. Reconcile the backup before editing again. No automatic recovery overwrites another version.
 
-Stopping rechecks the live configuration, ancestry, selected group, creation time and executable identity. It binds termination to an exact Windows process handle. Uncertain processes remain running. Core, Node REPL, shared browser helpers and unattributed work cannot be stopped here.
+Stopping rechecks the live configuration and selected group against a fresh central snapshot. Before termination it additionally verifies the selected process and its Codex ancestry using native Windows handles, exact creation times and executable identities. These targeted checks occur only on an explicit stop action. Termination binds to the exact checked handle. Uncertain processes remain running. Core, Node REPL, shared browser helpers and unattributed work cannot be stopped here.
 
 ## Preview boundaries
 

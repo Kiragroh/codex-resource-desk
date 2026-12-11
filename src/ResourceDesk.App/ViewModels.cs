@@ -54,7 +54,7 @@ public sealed class DeskViewModel : Notify
     public ComponentRow? Selected { get; set; }
     public string SystemUsed { get; set; } = "—";
     public string SystemTotal { get; set; } = "";
-    public string SystemFree { get; set; } = "Reading system memory…";
+    public string SystemFree { get; set; } = "Waiting for GPUqueue memory data…";
     public string SystemTip { get; set; } = "Physical memory across the entire system.";
     public double SystemPercent { get; set; }
     public string CodexRam { get; set; } = "—";
@@ -62,7 +62,7 @@ public sealed class DeskViewModel : Notify
     public string ProcessCount { get; set; } = "—";
     public string RunningTools { get; set; } = "";
     public string DisabledTools { get; set; } = "";
-    public string Footer { get; set; } = "Starting local read-only monitoring…";
+    public string Footer { get; set; } = "Resource source: GPUqueue central monitor · 15-second collection";
     public PointCollection HistoryPoints { get; set; } = [];
     public bool CanUndo { get; set; }
     public bool CanStopSelected { get; set; }

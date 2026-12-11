@@ -56,7 +56,7 @@ public partial class ChatDesk : UserControl, IDisposable
     bool _refreshing, _sending, _disposed, _demo, _changing;
     long _renderedRevision = -2;
     public event Action? ActivityChanged;
-    public bool IsSending => _sending;
+    public bool IsSending => _sending || _modelBusy || _applyingModel;
     public bool HasDrafts => _outbox.Messages.Count > 0 || !string.IsNullOrWhiteSpace(Composer.Text) || _drafts.Values.Any(s => !string.IsNullOrWhiteSpace(s));
     public IReadOnlyList<ChatRow> ActiveChats => _rows.Values.Where(r => r.Status is "Working" or "Needs attention").OrderByDescending(r => r.Status == "Needs attention").ToArray();
     public string ActivitySummary => _connection?.Connected == true ? $"{RunningCount} working · {FinishedCount} finished · {ActiveChats.Count(r => r.Status == "Needs attention")} need attention" : _demo ? "Demo chats" : "Chats offline";
@@ -83,6 +83,8 @@ public partial class ChatDesk : UserControl, IDisposable
             ConnectionLabel.Text = "DEMO · Simulated chats · Sending disabled"; ApplyFilter(); ChatList.SelectedIndex = 0;
             ActivityLabel.Text = "1 working · 1 new finish · 1 needs attention";
             Messages.ItemsSource = new[] { new ChatMessage("You", "Can I keep an eye on my Codex chats from here?"), new ChatMessage("Codex", "Yes. Your chats stay connected to Codex, with projects and live activity in one place."), new ChatMessage("You", "Keep the conversation easy to scan."), new ChatMessage("Codex · update", "I’m arranging your messages on the right and replies on the left.") };
+            _models = [new("gpt-6-astra", "GPT-6-Astra", "medium", ["low", "medium", "high", "xhigh", "max"]), new("gpt-6.1-sol", "GPT-6.1-Sol", "low", ["low", "medium", "high"])];
+            BindModelSettings(new("gpt-6-astra", "high", "openai"));
             _outbox.Add(_selected!.Id, "demo-owner", "After this is finished, update the README with the new controls.");
             _selected.QueueNote = "1 message queued"; _selected.Changed(); UpdateSend();
             return;
@@ -342,14 +344,14 @@ public partial class ChatDesk : UserControl, IDisposable
     void ClearSelection()
     {
         SaveDraft(); if (_selected != null) _states.GetValueOrDefault(_selected.Id)?.Trim();
-        _selected = null; Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; ChatFolder.Text = ""; OpenButton.IsEnabled = false; ShowDetails(null); UpdateSend();
+        _selected = null; ResetModelEditor(); Composer.Text = ""; Messages.ItemsSource = null; ChatTitle.Text = "Choose a conversation"; ChatSubtitle.Text = ""; ChatFolder.Text = ""; OpenButton.IsEnabled = false; ShowDetails(null); UpdateSend();
     }
     void SaveDraft() { if (_selected != null) _drafts[_selected.Id] = Composer.Text; }
     async void Selected_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_changing) return;
         SaveDraft(); if (_selected != null && !_demo) _states.GetValueOrDefault(_selected.Id)?.Trim();
-        _selected = ChatList.SelectedItem as ChatRow;
+        _selected = ChatList.SelectedItem as ChatRow; ResetModelEditor();
         _renderedRevision = -2; Messages.ItemsSource = null;
         Composer.Text = _selected == null ? "" : _drafts.GetValueOrDefault(_selected.Id, "");
         OpenButton.IsEnabled = _selected != null && !_demo;
@@ -359,12 +361,12 @@ public partial class ChatDesk : UserControl, IDisposable
         if (_demo) ShowDetails(new("gpt-6-astra", "high", "Turbo · on (Fast)", "DEMO · Example metadata", "Thinking", "Checking the chat states and making sure new finishes stand out. The status indicators will keep their labels when animations are disabled.", DateTimeOffset.Now.AddSeconds(-83).ToUnixTimeMilliseconds()));
         HistoryNote.Text = _demo ? "DEMO · Simulated conversation" : "Loading recent messages. If this chat is not loaded, open it in Codex once, then refresh.";
         UpdateSend();
-        if (!_demo) { await WatchAsync(_selected.Id, true); Paint(); }
+        if (!_demo) { await WatchAsync(_selected.Id, true); Paint(); await ReloadModelSettingsAsync(); }
     }
     void UpdateSend()
     {
         var pending = _selected == null ? null : _outbox.Get(_selected.Id);
-        bool canAct = !_demo && !_sending && _selected != null && !_selected.Entry.Archived && _connection?.Connected == true && !_uncertain.Contains(_selected.Id) && _states.GetValueOrDefault(_selected.Id)?.Fresh == true;
+        bool canAct = !_demo && !_sending && !_modelBusy && !_applyingModel && !ModelDirty && !_modelUncertain.Contains(_selected?.Id ?? "") && _selected != null && !_selected.Entry.Archived && _connection?.Connected == true && !_uncertain.Contains(_selected.Id) && _states.GetValueOrDefault(_selected.Id)?.Fresh == true;
         bool busy = _selected?.Status is "Working" or "Needs attention";
         bool hasText = !string.IsNullOrWhiteSpace(Composer.Text);
         bool ready = canAct && _selected?.Status == "Ready" && pending == null;
@@ -376,7 +378,8 @@ public partial class ChatDesk : UserControl, IDisposable
         QueuePanel.Visibility = pending == null ? Visibility.Collapsed : Visibility.Visible;
         QueueStatus.Text = pending?.State ?? ""; QueuedText.Text = pending?.Text ?? "";
         RemoveQueuedButton.IsEnabled = !_demo && pending is { Dispatching: false };
-        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _selected.Entry.Archived ? "Archived · Open in Codex to restore this chat before sending" : _uncertain.Contains(_selected.Id) ? "Delivery unconfirmed. Check Codex before sending again." : busy ? "Queue: after this work · Steer now: correct the current work" : pending != null ? "Queued message shown above · Keep Resource Desk open" : ready ? "Ctrl+Enter to send · Uses this chat’s existing settings" : "Open Codex to load the chat or answer a pending request.";
+        UpdateModelControls();
+        SendHint.Text = _sending ? "Sending once…" : _demo ? "Demo · Sending disabled" : _selected == null ? "Select a chat to write a message." : _selected.Entry.Archived ? "Archived · Open in Codex to restore this chat before sending" : _uncertain.Contains(_selected.Id) ? "Delivery unconfirmed. Check Codex before sending again." : busy ? "Queue: after this work · Steer now: correct the current work" : pending != null ? "Queued message shown above · Keep Resource Desk open" : ModelDirty ? "Apply the selected model first, or Reload to keep saved settings." : _modelUncertain.Contains(_selected.Id) ? "Reload model settings before sending." : ready ? "Ctrl+Enter to send · Uses this chat’s saved model and settings" : "Open Codex to load the chat or answer a pending request.";
     }
     void Queue_Click(object sender, RoutedEventArgs e)
     {
@@ -392,8 +395,8 @@ public partial class ChatDesk : UserControl, IDisposable
     }
     async Task DrainQueueAsync()
     {
-        if (_sending || _disposed || _demo || _connection?.Connected != true) return;
-        var queued = _outbox.Messages.FirstOrDefault(m => m.Ready && !m.Held && !m.Dispatching);
+        if (_sending || _modelBusy || _applyingModel || _disposed || _demo || _connection?.Connected != true) return;
+        var queued = _outbox.Messages.FirstOrDefault(m => m.Ready && !m.Held && !m.Dispatching && !_modelUncertain.Contains(m.ThreadId));
         if (queued == null || !_outbox.Reserve(queued.ThreadId)) return;
         _sending = true; UpdateSend(); bool dispatched = false;
         try
@@ -471,7 +474,7 @@ public partial class ChatDesk : UserControl, IDisposable
         var row = _rows.Values.Where(r => !r.Entry.Archived).OrderByDescending(r => r.Entry.UpdatedAt).First();
         OpenChat(row.Id);
         var wait = Stopwatch.StartNew();
-        while (_states.GetValueOrDefault(row.Id) is not { FullHistory: true, Fresh: true })
+        while (_states.GetValueOrDefault(row.Id) is not { FullHistory: true, Fresh: true } || _modelBusy)
         { if (wait.Elapsed > TimeSpan.FromSeconds(12)) throw new TimeoutException("Selected chat snapshot missing."); await Task.Delay(100); }
         Paint();
         if (Messages.Items.Count == 0 || SendButton.IsEnabled) throw new InvalidOperationException("Messages or empty-composer guard failed.");
@@ -498,7 +501,7 @@ public partial class ChatDesk : UserControl, IDisposable
     }
     internal async Task CheckDemoStatesAsync()
     {
-        void Check(bool value, string label) { if (!value) throw new InvalidOperationException("Chat UI: " + label); }
+        void Check(bool value, string label) { if (!value) { Console.WriteLine("FAILED native UI fixture: " + label); throw new InvalidOperationException("Chat UI: " + label); } }
         await Task.Delay(150); UpdateLayout();
         Check(_visible.Select(r => r.Kind).SequenceEqual(new[] { "working", "new", "attention", "idle", "unavailable" }), "distinct row states");
         Check(_visible[1].StateLabel.Contains("NEW") && _visible[1].StateColor != _visible[0].StateColor, "unseen finish cue");
@@ -510,6 +513,21 @@ public partial class ChatDesk : UserControl, IDisposable
         Check(LiveIcon.IsAnimating == SystemParameters.ClientAreaAnimation, "visible clock resumed");
         Check(!SendButton.IsEnabled && !OpenButton.IsEnabled, "demo read-only");
         Check(QueuePanel.IsVisible && QueueButton.IsVisible && SteerButton.IsVisible && !QueueButton.IsEnabled && !SteerButton.IsEnabled && !RemoveQueuedButton.IsEnabled, "queue/steer layout and demo guards");
+        Check(ModelPicker.Items.Count == 2 && !ApplyModelButton.IsEnabled, "model choices visible and demo cannot apply");
+        _outbox.Remove(_selected!.Id); UpdateSend();
+        ModelHeaderButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100); UpdateLayout();
+        Check(ModelEditor.Visibility == Visibility.Visible && ModelPicker.IsDropDownOpen, "model name opens dropdown directly");
+        Check(ModelPicker.ItemContainerGenerator.ContainerFromIndex(1) is ComboBoxItem { IsVisible: true }, "model dropdown renders options");
+        ModelPicker.IsDropDownOpen = false;
+        ModelPicker.SelectedIndex = 1;
+        Check(EffortPicker.Items.Count == 3 && ModelDirty && !ApplyModelButton.IsEnabled, "model effort choices and unapplied change");
+        CloseModelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+        Check(!ModelDirty, "closing model editor discards unapplied model choice");
+        EffortHeaderButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+        Check(ModelEditor.Visibility == Visibility.Visible && EffortPicker.IsDropDownOpen, "thinking chip opens thinking choices");
+        CloseModelButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+        BindModelSettings(new("gpt-6-astra", "high", "openai"));
+        _outbox.Add(_selected.Id, "demo-owner", "After this is finished, update the README with the new controls."); UpdateSend();
         var previous = _selected;
         var previousMessages = Messages.ItemsSource;
         Search.Text = "archivefixture"; Check(_visible.Count == 0, "archive excluded by default");
@@ -549,10 +567,10 @@ public partial class ChatDesk : UserControl, IDisposable
             archivedFixture.Entry = archivedFixture.Entry with { RolloutPath = "" };
             if (File.Exists(fixture)) File.Delete(fixture);
         }
-        Search.Clear(); ChatList.SelectedItem = previous; Messages.ItemsSource = previousMessages;
+        Search.Clear(); ChatList.SelectedItem = previous; Messages.ItemsSource = previousMessages; BindModelSettings(new("gpt-6-astra", "high", "openai")); UpdateSend();
         Console.WriteLine("PASS: 6 native message search checks (opt-in, excerpts, archives, query cancellation, switch off and stop).");
         Console.WriteLine("PASS: 5 native search checks (archive scope, folder/title search, selection and send guards).");
-        Console.WriteLine("PASS: 8 native chat state checks (state cues, metadata, reduced motion, hidden animation, queue/steer and read-only demo).");
+        Console.WriteLine("PASS: 14 native chat state/model checks (state cues, metadata, reduced motion, hidden animation, queue/steer and read-only demo).");
     }
     void Open_Click(object sender, RoutedEventArgs e)
     {
@@ -564,7 +582,7 @@ public partial class ChatDesk : UserControl, IDisposable
     void ArchiveScope_Changed(object sender, RoutedEventArgs e) { if (ChatList != null && SearchMessageText != null) RestartContentSearch(); }
     void ClearSearch_Click(object sender, RoutedEventArgs e) { Search.Clear(); Search.Focus(); }
     void Composer_Changed(object sender, TextChangedEventArgs e) { if (SendButton != null) UpdateSend(); }
-    async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); RestartContentSearch(); if (_selected != null) await WatchAsync(_selected.Id, true); }
+    async void Refresh_Click(object sender, RoutedEventArgs e) { await RefreshAsync(); RestartContentSearch(); if (_selected != null) { await WatchAsync(_selected.Id, true); await ReloadModelSettingsAsync(); } }
     void Composer_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter) return;

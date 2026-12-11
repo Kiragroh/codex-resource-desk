@@ -1,0 +1,16 @@
+{
+  "native_demo_checks": 29,
+  "installed_files_verified": 482,
+  "resource_requests_at_paused_start": 0,
+  "old_instance_preserved": true,
+  "live_model_mutation_tested": false,
+  "live_read_only_model_choices": 8,
+  "zip_sha256": "311799D2BD669E98CEBBD0701567EB010BD8CBA367FBB44A43E5156554056EE1",
+  "installed_executable_sha256": "3A981236E80A4A6019C7FE5F80369AF47C88D232FB4C77B6DF6F63AC322F1133",
+  "verified_at": "2026-10-26T20:13:55.0614653+01:00",
+  "installed_core_sha256": "31D38DBE3A59F8A228D897FDF75388C1F0D03A890DCE94222AE753FB8250884F",
+  "prompts_sent": 0,
+  "fixture_groups": 119,
+  "version": "0.2.7",
+  "installed_app_sha256": "112E6921A7A494C21CFCEB87B6F34C55EDFC1E702C9153BAABAAC86D16EB740D"
+}
